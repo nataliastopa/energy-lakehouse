@@ -1,0 +1,14 @@
+[project]
+name = "energy-lakehouse"
+version = "0.1.0"
+description = "Batch lakehouse pipeline for Polish electricity prices and dynamic tariff savings"
+readme = "README.md"
+authors = [
+    { name = "Natalia Stopa", email = "172428269+nataliastopa@users.noreply.github.com" }
+]
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
