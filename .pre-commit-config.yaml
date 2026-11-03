@@ -3,9 +3,9 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
-        exclude: ^tests/fixtures/
+        exclude: ^tests/fixtures/(pse|imgw)/
       - id: end-of-file-fixer
-        exclude: ^tests/fixtures/
+        exclude: ^tests/fixtures/(pse|imgw)/
       - id: check-yaml
       - id: check-merge-conflict
       - id: check-added-large-files
