@@ -14,14 +14,31 @@ from energy_lakehouse.timeutils import count_expected_periods
 logger = logging.getLogger(__name__)
 
 
-def decode_body(body: str) -> object:
+def decode_body(body: bytes) -> object:
+    # PSE declares charset=utf-8; json.loads on bytes would also accept UTF-16 and UTF-32.
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError as err:
+        msg = f"PSE response is not valid UTF-8: {err}"
+        raise SourceSchemaError(msg) from err
     try:
         # Integers too: a value sent without a fraction is still a number, and must stay a Decimal.
-        payload: object = json.loads(body, parse_float=Decimal, parse_int=Decimal)
+        payload: object = json.loads(text, parse_float=Decimal, parse_int=Decimal)
     except json.JSONDecodeError as err:
         msg = f"PSE response is not valid JSON: {err}"
         raise SourceSchemaError(msg) from err
     return payload
+
+
+def read_next_link(payload: object) -> str | None:
+    if not isinstance(payload, dict) or "nextLink" not in payload:
+        return None
+    next_link = payload["nextLink"]
+    # The OpenAPI spec declares a string; no sample shows null, so null is a contract break.
+    if not isinstance(next_link, str):
+        msg = f"PSE nextLink must be a string, got {type(next_link).__name__}"
+        raise SourceSchemaError(msg)
+    return next_link
 
 
 def validate_rows[RowT: PseRow](payload: object, row_model: type[RowT]) -> list[RowT]:

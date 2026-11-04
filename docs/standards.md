@@ -67,12 +67,12 @@ energy-lakehouse/
 │   ├── timeutils.py                  # UTC, settlement periods, 23- and 25-hour days
 │   ├── ingestion/
 │   │   ├── __main__.py               # (planned) CLI: python -m energy_lakehouse.ingestion
-│   │   ├── http.py                   # (planned) shared client: timeout, retry, rate limit
+│   │   ├── http.py                   # shared client: timeout, retry, rate limit
 │   │   ├── storage.py                # (planned) upload to the raw volume (Databricks SDK)
 │   │   ├── pse/
 │   │   │   ├── models.py             # Pydantic row models: used fields only, values as Decimal
 │   │   │   ├── contract.py           # decode, validate rows, completeness check (ADR 0002)
-│   │   │   └── client.py             # (planned)
+│   │   │   └── client.py             # fetch a business date, follow nextLink, keep raw bodies
 │   │   └── imgw/                     # (planned) client.py, models.py
 │   └── spark/                        # (planned)
 │       ├── schemas.py                # StructType for every table
@@ -250,7 +250,8 @@ exception needs an ADR with its reasoning before the code is written.
 
 - Allowed Python libraries: `requests`, `tenacity`, `pydantic`, `pydantic-settings`, `pyspark`,
   `databricks-sdk`. Development: `pytest`, `pytest-cov`, `pytest-socket`, `ruff`, `mypy`,
-  `pre-commit`. dbt: `dbt-databricks`, `sqlfluff`. Airflow is installed only in the Docker image.
+  `pre-commit`, `types-requests` (type stubs that `mypy --strict` needs for `requests`). dbt:
+  `dbt-databricks`, `sqlfluff`. Airflow is installed only in the Docker image.
 - Azure SDK libraries, including Azure storage clients, are not allowed. Raw goes only to the
   Unity Catalog volume, and Azure holds only the Terraform state ([ADR 0003](adr/0003-storage.md)).
 - A new library requires an ADR that answers what problem it solves and why the existing

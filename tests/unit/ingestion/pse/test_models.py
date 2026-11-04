@@ -12,8 +12,8 @@ from energy_lakehouse.ingestion.pse.models import HisWlkCalRow, PseRow, RcePlnRo
 PSE_FIXTURES = Path(__file__).parents[3] / "fixtures" / "pse"
 
 
-def read_fixture(name: str) -> str:
-    return (PSE_FIXTURES / name).read_text(encoding="utf-8")
+def read_fixture(name: str) -> bytes:
+    return (PSE_FIXTURES / name).read_bytes()
 
 
 def load_payload(name: str) -> dict[str, list[dict[str, object]]]:
@@ -55,9 +55,9 @@ def test_float_payload_is_rejected() -> None:
 
 def test_integer_literal_is_decoded_as_decimal() -> None:
     text = read_fixture("rce-pln_2026-10-15.json")
-    original = '"rce_pln":816.59000,'
+    original = b'"rce_pln":816.59000,'
     assert original in text
-    text = text.replace(original, '"rce_pln":816,', 1)
+    text = text.replace(original, b'"rce_pln":816,', 1)
 
     row = validate_rows(decode_body(text), RcePlnRow)[0]
 

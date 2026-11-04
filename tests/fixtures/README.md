@@ -24,6 +24,12 @@ All requests were plain `GET` without headers or authentication, all returned HT
 | `pse/his-wlk-cal_2026-04-05.json` | 48177 | 96 | 2026-11-03T17:47:28Z | `https://api.raporty.pse.pl/api/his-wlk-cal?$filter=business_date%20eq%20'2026-04-05'` |
 | `pse/his-wlk-cal_2026-10-15.json` | 48823 | 96 | 2026-11-03T17:46:15Z | `https://api.raporty.pse.pl/api/his-wlk-cal?$filter=business_date%20eq%20'2026-10-15'` |
 | `pse/his-wlk-cal_2026-10-25.json` | 50763 | 100 | 2026-11-03T17:46:16Z | `https://api.raporty.pse.pl/api/his-wlk-cal?$filter=business_date%20eq%20'2026-10-25'` |
+| `pse/rce-pln_2026-10-14_2026-10-15_page1.json` | 26195 | 100 | 2026-11-04T13:33:58Z | `https://api.raporty.pse.pl/api/rce-pln?$filter=business_date%20ge%20'2026-10-14'%20and%20business_date%20le%20'2026-10-15'` |
+| `pse/rce-pln_2026-10-14_2026-10-15_page2.json` | 23867 | 92 | 2026-11-04T13:34:08Z | the `nextLink` of page 1, verbatim (see Response envelope and paging) |
+
+The two `_page` files are one paged range response, fetched about 10 s apart. The 2026-11-04
+responses also carried `x-ms-correlation-id`, `x-azure-ref` and `x-cache: CONFIG_NOCACHE` headers
+(not saved).
 
 Why these days:
 
@@ -37,8 +43,8 @@ Why these days:
 
 ### Response envelope and paging
 
-- Body is a JSON object. Every fixture has only the key `value`, an array of row objects, and no
-  `nextLink`. Every fixture is complete: one page.
+- Body is a JSON object. Every single-day fixture has only the key `value`, an array of row
+  objects, and no `nextLink`. Every single-day fixture is complete: one page.
 - The API is paged at 100 rows. A range query (not saved as a fixture) for
   `rce-pln?$filter=business_date ge '2026-04-01' and business_date le '2026-08-31'` (expected 153
   days x 96 = 14688 rows, no DST change in range) returned exactly 100 rows covering only
@@ -46,12 +52,27 @@ Why these days:
   `https://api.raporty.pse.pl/api/rce-pln?$filter=...&$after=<base64>`.
   The `$after` value base64-decodes to
   `[{"EntityName":"rce-pln","FieldName":"dtime_utc","FieldValue":"2026-04-01 23:00:00","Direction":0}]`.
+- Saved paged response, `rce-pln_2026-10-14_2026-10-15_page{1,2}.json` (2 days x 96 = 192 rows):
+  - Page 1 has the keys `value` and `nextLink`, in that order: 100 rows, `dtime_utc`
+    `2026-10-13 22:15:00` to `2026-10-14 23:00:00`. That is all 96 rows of 2026-10-14 and the first
+    4 rows of 2026-10-15, so a page boundary does not follow `business_date`.
+  - Page 1 `nextLink`:
+    `https://api.raporty.pse.pl/api/rce-pln?$filter=business_date%20ge%20%272026-10-14%27%20and%20business_date%20le%20%272026-10-15%27&$after=W3siRW50aXR5TmFtZSI6InJjZS1wbG4iLCJGaWVsZE5hbWUiOiJkdGltZV91dGMiLCJGaWVsZFZhbHVlIjoiMjAyNi0xMC0xNCAyMzowMDowMCIsIkRpcmVjdGlvbiI6MH1d`.
+    It is absolute, on the same host, and repeats the filter with the quotes percent-encoded as
+    `%27`, while the request used literal `'`. The `$after` value base64-decodes to
+    `[{"EntityName":"rce-pln","FieldName":"dtime_utc","FieldValue":"2026-10-14 23:00:00","Direction":0}]`,
+    the `dtime_utc` of the last row on page 1.
+  - Page 2 has only the key `value`: 92 rows, `2026-10-14 23:15:00` to `2026-10-15 22:00:00`. No
+    `nextLink` key marks the last page; `nextLink: null` was not seen.
+  - Across both pages: 96 rows per `business_date`, no duplicate `dtime_utc`, sorted by
+    `dtime_utc`. The 2026-10-15 rows are identical to the values in `rce-pln_2026-10-15.json`,
+    fetched the day before.
 - The OpenAPI spec (see Documentation) documents `$first` as "the number of items to return.
   Default is 100." and `$after` as "an opaque string that specifies the cursor position". It
   declares the response as `{"value": [...], "nextLink": string}`.
 - A 25-hour day has exactly 100 rows, which equals the default page size. The 2026-10-25 responses
   have no `nextLink`, so they are complete, but this is an edge case for any paging logic.
-- No paging-related HTTP headers were present.
+- No paging-related HTTP headers were present, in the single-day or the paged responses.
 - `$filter` supports `eq`, `ge`, `le`, `lt` and `and` (all observed working). Other operators were
   not tested.
 

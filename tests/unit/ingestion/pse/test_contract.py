@@ -19,8 +19,8 @@ FIXTURES: list[tuple[str, type[PseRow], date]] = [
 ]
 
 
-def read_fixture(name: str) -> str:
-    return (PSE_FIXTURES / name).read_text(encoding="utf-8")
+def read_fixture(name: str) -> bytes:
+    return (PSE_FIXTURES / name).read_bytes()
 
 
 def load_payload(name: str) -> dict[str, list[dict[str, object]]]:
@@ -86,6 +86,13 @@ def test_top_level_array_raises() -> None:
 def test_truncated_body_raises() -> None:
     with pytest.raises(SourceSchemaError, match="not valid JSON"):
         decode_body(read_fixture("rce-pln_2026-10-15.json")[:-1])
+
+
+def test_body_that_is_not_utf8_raises() -> None:
+    body = read_fixture("rce-pln_2026-10-15.json").replace(b"00:15:00", b"00:15:0\xff", 1)
+
+    with pytest.raises(SourceSchemaError, match="UTF-8"):
+        decode_body(body)
 
 
 @pytest.mark.parametrize(
