@@ -47,8 +47,9 @@ Observations from a real response of `https://danepubliczne.imgw.pl/api/data/syn
   2 h in summer) against the PSE data. The DST evidence rules out Warsaw civil time but not a fixed
   UTC+1. The lags observed so far between the run time and `measured_at`, both read as UTC, are
   about 1 h 4 min (2026-11-03) and 19 minutes (2026-11-04). A `measured_at` later than the run time
-  in UTC would prove the inference wrong. The archive cannot confirm it, because its `GG` hour
-  rests on the same inference.
+  in UTC would prove the inference wrong. The ingest checks this on every run: a `measured_at`
+  later than the current UTC time raises `SourceFutureTimeError` and nothing is stored. The archive
+  cannot confirm it, because its `GG` hour rests on the same inference.
 - A run made just before IMGW publishes a new hour stores the previous hour again under a new
   `run_id`, so the same measurement can be in more than one run directory.
 - A station that disappears from the response is not detected at ingestion.

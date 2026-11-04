@@ -1,10 +1,15 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
 import pytest
 
-from energy_lakehouse.errors import SourceIncompleteError, SourceSchemaError
+from energy_lakehouse.errors import (
+    SourceFutureTimeError,
+    SourceIncompleteError,
+    SourceSchemaError,
+)
 from energy_lakehouse.ingestion.http import HttpClient
 from energy_lakehouse.ingestion.imgw.client import SYNOP_URL
 from energy_lakehouse.ingestion.imgw.ingest import ingest_current_hour
@@ -13,6 +18,7 @@ from energy_lakehouse.ingestion.storage import RawRun
 BODY = (Path(__file__).parents[3] / "fixtures" / "imgw" / "synop_2026-11-03.json").read_bytes()
 RUN_ID = UUID("6f1c2b9e-3d4a-4f5b-8c7d-0e1f2a3b4c5d")
 OTHER_RUN_ID = UUID("0b8a7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d")
+FIXTURE_HOUR = datetime(2026, 11, 3, 17, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -74,3 +80,35 @@ def test_runs_with_different_run_ids_do_not_collide(http, session, files) -> Non
 
     assert set(first).isdisjoint(second)
     assert len(files.files) == 4
+
+
+def test_measured_at_after_run_time_stores_nothing(http, session, files) -> None:
+    # One microsecond is enough: there is no tolerance margin (ADR 0005).
+    now = datetime(2026, 11, 3, 16, 59, 59, 999999, tzinfo=UTC)
+    session.add(SYNOP_URL, BODY)
+
+    with pytest.raises(SourceFutureTimeError) as excinfo:
+        ingest_current_hour(http, files, RawRun("dev", RUN_ID), clock=lambda: now)
+
+    assert excinfo.value.measured_at_utc == FIXTURE_HOUR
+    assert excinfo.value.now_utc == now
+    assert files.calls == []
+
+
+def test_measured_at_equal_to_run_time_is_stored(http, session, files) -> None:
+    session.add(SYNOP_URL, BODY)
+
+    paths = ingest_current_hour(http, files, RawRun("dev", RUN_ID), clock=lambda: FIXTURE_HOUR)
+
+    expected_dir = run_dir(RUN_ID)
+    assert paths == (f"{expected_dir}/page-1.json", f"{expected_dir}/_SUCCESS")
+
+
+def test_partition_comes_from_response_not_clock(http, session, files) -> None:
+    now = datetime(2026, 11, 3, 18, tzinfo=UTC)
+    session.add(SYNOP_URL, BODY)
+
+    paths = ingest_current_hour(http, files, RawRun("dev", RUN_ID), clock=lambda: now)
+
+    expected_dir = run_dir(RUN_ID)
+    assert paths == (f"{expected_dir}/page-1.json", f"{expected_dir}/_SUCCESS")

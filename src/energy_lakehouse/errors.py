@@ -1,3 +1,6 @@
+from datetime import datetime
+
+
 class EnergyLakehouseError(Exception):
     """Raised deliberately by the pipeline, so callers can tell it apart from a bug."""
 
@@ -32,3 +35,15 @@ class RawFileExistsError(EnergyLakehouseError):
     def __init__(self, path: str) -> None:
         super().__init__(f"raw file already exists, refusing to overwrite: {path}")
         self.path = path
+
+
+class SourceFutureTimeError(EnergyLakehouseError):
+    """A source timestamp is later than the run time, which disproves its assumed timezone."""
+
+    def __init__(self, measured_at_utc: datetime, now_utc: datetime) -> None:
+        super().__init__(
+            f"source measured_at {measured_at_utc.isoformat()} is later than the run time "
+            f"{now_utc.isoformat()}; the UTC inference in ADR 0005 does not hold"
+        )
+        self.measured_at_utc = measured_at_utc
+        self.now_utc = now_utc
