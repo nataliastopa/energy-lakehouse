@@ -23,7 +23,7 @@ Every unmarked entry exists in the repository today.
 energy-lakehouse/
 ├── .github/
 │   ├── workflows/
-│   │   └── ci.yml                    # pull requests and pushes to main: lint, types, pre-commit hooks
+│   │   └── ci.yml                    # pull requests and pushes to main: lint, types, tests, pre-commit hooks
 │   ├── ISSUE_TEMPLATE/task.md        # (planned)
 │   └── pull_request_template.md      # (planned)
 ├── airflow/                          # (planned)
@@ -64,7 +64,7 @@ energy-lakehouse/
 │   ├── settings.py                   # (planned) pydantic-settings: all environment configuration
 │   ├── errors.py                     # (planned) project exception hierarchy
 │   ├── log_config.py                 # (planned) logging setup (not logging.py, which shadows the stdlib)
-│   ├── timeutils.py                  # (planned) UTC, settlement periods, 23- and 25-hour days
+│   ├── timeutils.py                  # UTC, settlement periods, 23- and 25-hour days
 │   ├── ingestion/                    # (planned)
 │   │   ├── __main__.py               # CLI: python -m energy_lakehouse.ingestion
 │   │   ├── http.py                   # shared client: timeout, retry, rate limit
@@ -80,7 +80,7 @@ energy-lakehouse/
 ├── tests/
 │   ├── conftest.py                   # (planned) Spark session, shared fixtures
 │   ├── fixtures/                     # pse/, imgw/, README.md (source and fetch time of each file)
-│   ├── unit/                         # (planned) ingestion/, spark/, mirroring src/
+│   ├── unit/                         # mirroring src/
 │   └── integration/                  # (planned) @pytest.mark.integration, run separately
 ├── .env.example                      # (planned)
 ├── .gitignore
@@ -357,10 +357,9 @@ The job `checks` runs on every pull request and on every push to `main`:
 
 1. `uv sync --locked`, which fails if `uv.lock` does not match `pyproject.toml`.
 2. `make lint`.
-3. All pre-commit hooks on all files, with Terraform pinned to the same version as `versions.tf`
+3. `make test`.
+4. All pre-commit hooks on all files, with Terraform pinned to the same version as `versions.tf`
    (kept in sync by hand) and no Azure login.
-
-CI does not run `make test` yet. The pytest step will be added to CI together with the first tests.
 
 ### Repository ruleset on `main`
 
