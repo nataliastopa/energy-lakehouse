@@ -20,3 +20,15 @@ class SourceRequestError(EnergyLakehouseError):
     def __init__(self, url: str, status_code: int) -> None:
         super().__init__(f"GET {url} returned HTTP {status_code}")
         self.status_code = status_code
+
+
+class ConfigurationError(EnergyLakehouseError):
+    """Environment variables required by settings.py are missing or invalid."""
+
+
+class RawFileExistsError(EnergyLakehouseError):
+    """A raw file is already at the target path; raw is append-only, so it is never overwritten."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(f"raw file already exists, refusing to overwrite: {path}")
+        self.path = path

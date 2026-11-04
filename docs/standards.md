@@ -61,18 +61,19 @@ energy-lakehouse/
 ├── resources/                        # (planned) Asset Bundle job definitions (YAML)
 ├── src/energy_lakehouse/
 │   ├── __init__.py
-│   ├── settings.py                   # (planned) pydantic-settings: all environment configuration
+│   ├── settings.py                   # pydantic-settings: all environment configuration
 │   ├── errors.py                     # project exception hierarchy
 │   ├── log_config.py                 # (planned) logging setup (not logging.py, which shadows the stdlib)
 │   ├── timeutils.py                  # UTC, settlement periods, 23- and 25-hour days
 │   ├── ingestion/
-│   │   ├── __main__.py               # (planned) CLI: python -m energy_lakehouse.ingestion
+│   │   ├── __main__.py               # CLI: python -m energy_lakehouse.ingestion <report> <date>
 │   │   ├── http.py                   # shared client: timeout, retry, rate limit
-│   │   ├── storage.py                # (planned) upload to the raw volume (Databricks SDK)
+│   │   ├── storage.py                # upload to the raw volume (Databricks SDK), never overwrite
 │   │   ├── pse/
 │   │   │   ├── models.py             # Pydantic row models: used fields only, values as Decimal
 │   │   │   ├── contract.py           # decode, validate rows, completeness check (ADR 0002)
-│   │   │   └── client.py             # fetch a business date, follow nextLink, keep raw bodies
+│   │   │   ├── client.py             # fetch a business date, follow nextLink, keep raw bodies
+│   │   │   └── ingest.py             # fetch and validate one business date, then store its pages
 │   │   └── imgw/                     # (planned) client.py, models.py
 │   └── spark/                        # (planned)
 │       ├── schemas.py                # StructType for every table
@@ -85,7 +86,7 @@ energy-lakehouse/
 │   ├── fixtures/                     # pse/, imgw/, README.md (source and fetch time of each file)
 │   ├── unit/                         # mirroring src/
 │   └── integration/                  # (planned) @pytest.mark.integration, run separately
-├── .env.example                      # (planned)
+├── .env.example                      # names of the settings.py variables, no secrets
 ├── .gitignore
 ├── .pre-commit-config.yaml
 ├── .python-version
@@ -105,9 +106,30 @@ Defined in [infra/databricks/locals.tf](../infra/databricks/locals.tf) and
 
 - Free Edition has a single catalog, `workspace`, so environments are separated by schema prefix:
   `{env}_{layer}` for `dev` and `prod` and the layers `raw`, `bronze`, `silver` and `gold`.
-- Raw files live in the managed volume `landing` in each `{env}_raw` schema. Airflow uploads them
-  with the Databricks SDK; Databricks never reads Azure storage
-  ([ADR 0003](adr/0003-storage.md)).
+- Raw files live in the managed volume `landing` in each `{env}_raw` schema. They are uploaded with
+  the Databricks SDK by `ingestion/storage.py`, from Airflow or the ingestion CLI; Databricks never
+  reads Azure storage ([ADR 0003](adr/0003-storage.md)).
+- Raw path layout, one directory per run:
+
+  ```text
+  /Volumes/workspace/{env}_raw/landing/{source}/{report}/business_date=YYYY-MM-DD/run_id={uuid}/
+  ├── page-1.json    # response bodies exactly as received, numbered from 1 in fetch order
+  ├── page-2.json
+  └── _SUCCESS       # empty, written after all pages
+  ```
+
+  - `run_id` is a new UUID for every run, so a re-run for the same `business_date` writes a new
+    directory next to the old one instead of replacing it.
+  - Pages are uploaded only after every page has passed the data contract and the completeness
+    check; a run that fails those checks stores nothing.
+  - `_SUCCESS` marks a complete run. A run that fails during upload keeps the pages it already
+    wrote, which cannot be deleted (invariant 1), and has no marker. Bronze reads only run
+    directories that contain `_SUCCESS`.
+  - Every upload passes `overwrite=False`; the SDK overwrites when the argument is omitted. An
+    existing path fails the run with `RawFileExistsError`.
+- `settings.py` reads `ENERGY_LAKEHOUSE_ENVIRONMENT` (`dev` or `prod`) and
+  `ENERGY_LAKEHOUSE_DATABRICKS_PROFILE` (a profile in `~/.databrickscfg`). Both are required; see
+  `.env.example`.
 
 ### Directory boundaries
 
@@ -329,7 +351,8 @@ read the file for the exact settings.
   (`ERA`), security checks (`S`, including `try`/`except`/`pass`), missing annotations and `Any` in
   signatures (`ANN`), banned relative imports (`TID`), complexity (`C90`) and pylint (`PL`). Tests
   have a few relaxed rules, listed under `per-file-ignores`.
-- **mypy**: strict mode over `src/`. Tests are not type-checked.
+- **mypy**: strict mode over `src/`, with the `pydantic.mypy` plugin so `BaseSettings` subclasses
+  type-check. Tests are not type-checked.
 - **pytest**: unknown markers fail the run; tests marked `integration` are deselected by default;
   network access is blocked except to localhost (`pytest-socket`); coverage below the configured
   threshold fails the run.
