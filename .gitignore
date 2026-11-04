@@ -17,6 +17,7 @@ htmlcov/
 *.tfstate
 *.tfstate.*
 *.tfvars
+tfplan
 
 # dbt
 dbt/target/

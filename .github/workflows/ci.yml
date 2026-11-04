@@ -34,4 +34,10 @@ jobs:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml', '.python-version') }}
 
+      # No Azure login: terraform_validate runs init with -backend=false (ADR 0004).
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.1"
+          terraform_wrapper: false
+
       - run: uv run pre-commit run --all-files --show-diff-on-failure
