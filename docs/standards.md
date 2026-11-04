@@ -62,15 +62,18 @@ energy-lakehouse/
 ├── src/energy_lakehouse/
 │   ├── __init__.py
 │   ├── settings.py                   # (planned) pydantic-settings: all environment configuration
-│   ├── errors.py                     # (planned) project exception hierarchy
+│   ├── errors.py                     # project exception hierarchy
 │   ├── log_config.py                 # (planned) logging setup (not logging.py, which shadows the stdlib)
 │   ├── timeutils.py                  # UTC, settlement periods, 23- and 25-hour days
-│   ├── ingestion/                    # (planned)
-│   │   ├── __main__.py               # CLI: python -m energy_lakehouse.ingestion
-│   │   ├── http.py                   # shared client: timeout, retry, rate limit
-│   │   ├── storage.py                # upload to the raw volume (Databricks SDK)
-│   │   ├── pse/                      # client.py, models.py
-│   │   └── imgw/                     # client.py, models.py
+│   ├── ingestion/
+│   │   ├── __main__.py               # (planned) CLI: python -m energy_lakehouse.ingestion
+│   │   ├── http.py                   # (planned) shared client: timeout, retry, rate limit
+│   │   ├── storage.py                # (planned) upload to the raw volume (Databricks SDK)
+│   │   ├── pse/
+│   │   │   ├── models.py             # Pydantic row models: used fields only, values as Decimal
+│   │   │   ├── contract.py           # decode, validate rows, completeness check (ADR 0002)
+│   │   │   └── client.py             # (planned)
+│   │   └── imgw/                     # (planned) client.py, models.py
 │   └── spark/                        # (planned)
 │       ├── schemas.py                # StructType for every table
 │       ├── bronze.py
@@ -152,8 +155,9 @@ and all affected code together.
 - Time only as timezone-aware `datetime` (`zoneinfo`). The linter blocks naive datetimes and
   `datetime.now()` without a timezone.
 - Monetary and power values are `Decimal`, not `float` ([ADR 0002](adr/0002-pse-time-paging-and-contract.md)).
-- Errors: a project hierarchy in `errors.py` (`SourceUnavailableError`, `SourceSchemaError`, ...). No
-  bare `except:` and no `except Exception: pass`. Catch only what you can handle.
+- Errors: a project hierarchy in `errors.py` under `EnergyLakehouseError` (`SourceSchemaError`,
+  `SourceIncompleteError`, ...). No bare `except:` and no `except Exception: pass`. Catch only what
+  you can handle.
 - I/O at the edges, logic in pure functions. A function that needs mocks in three places to be
   tested has the wrong shape.
 - HTTP goes through the one client in `ingestion/http.py`: always a `timeout`; retries with
@@ -252,8 +256,9 @@ exception needs an ADR with its reasoning before the code is written.
 - A new library requires an ADR that answers what problem it solves and why the existing
   dependencies are not enough.
 - Everything is pinned: `uv.lock`, `dbt/packages.yml`, `.terraform.lock.hcl`, and the hook revisions
-  in `.pre-commit-config.yaml`. Dependency updates go in their own pull request, never alongside
-  other changes.
+  in `.pre-commit-config.yaml`. A new dependency is added in the pull request that first uses it.
+  Version updates of existing dependencies go in their own pull request, never alongside other
+  changes.
 - Library versions must match the Databricks serverless runtime. The Python version is recorded in
   [ADR 0001](adr/0001-python-version.md); the PySpark version must be checked in the Databricks
   documentation and recorded in an ADR before PySpark is added.
