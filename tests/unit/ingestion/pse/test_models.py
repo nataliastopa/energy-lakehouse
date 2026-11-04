@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from energy_lakehouse.errors import SourceSchemaError
-from energy_lakehouse.ingestion.pse.contract import decode_body, validate_rows
+from energy_lakehouse.ingestion.contract import decode_json
+from energy_lakehouse.ingestion.pse.contract import validate_rows
 from energy_lakehouse.ingestion.pse.models import HisWlkCalRow, PseRow, RcePlnRow
 
 PSE_FIXTURES = Path(__file__).parents[3] / "fixtures" / "pse"
@@ -17,7 +18,7 @@ def read_fixture(name: str) -> bytes:
 
 
 def load_payload(name: str) -> dict[str, list[dict[str, object]]]:
-    payload = decode_body(read_fixture(name))
+    payload = decode_json(read_fixture(name), "PSE")
     assert isinstance(payload, dict)
     return payload
 
@@ -59,7 +60,7 @@ def test_integer_literal_is_decoded_as_decimal() -> None:
     assert original in text
     text = text.replace(original, b'"rce_pln":816,', 1)
 
-    row = validate_rows(decode_body(text), RcePlnRow)[0]
+    row = validate_rows(decode_json(text, "PSE"), RcePlnRow)[0]
 
     assert row.rce_pln == Decimal(816)
     assert isinstance(row.rce_pln, Decimal)

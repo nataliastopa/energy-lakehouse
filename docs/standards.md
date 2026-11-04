@@ -66,15 +66,21 @@ energy-lakehouse/
 │   ├── log_config.py                 # (planned) logging setup (not logging.py, which shadows the stdlib)
 │   ├── timeutils.py                  # UTC, settlement periods, 23- and 25-hour days
 │   ├── ingestion/
-│   │   ├── __main__.py               # CLI: python -m energy_lakehouse.ingestion <report> <date>
+│   │   ├── __main__.py               # CLI: python -m energy_lakehouse.ingestion <report> <date> | imgw
 │   │   ├── http.py                   # shared client: timeout, retry, rate limit
+│   │   ├── models.py                 # SourceRow: strict base row model shared by all sources
+│   │   ├── contract.py               # decode JSON, validate rows, warn about unknown fields
 │   │   ├── storage.py                # upload to the raw volume (Databricks SDK), never overwrite
 │   │   ├── pse/
 │   │   │   ├── models.py             # Pydantic row models: used fields only, values as Decimal
-│   │   │   ├── contract.py           # decode, validate rows, completeness check (ADR 0002)
+│   │   │   ├── contract.py           # value envelope, nextLink, completeness check (ADR 0002)
 │   │   │   ├── client.py             # fetch a business date, follow nextLink, keep raw bodies
 │   │   │   └── ingest.py             # fetch and validate one business date, then store its pages
-│   │   └── imgw/                     # (planned) client.py, models.py
+│   │   └── imgw/
+│   │       ├── models.py             # synop row model: used fields only, strings to Decimal (ADR 0005)
+│   │       ├── contract.py           # validate the array, one hour and unique stations (ADR 0005)
+│   │       ├── client.py             # fetch the current hour of all stations, keep the raw body
+│   │       └── ingest.py             # fetch and validate the current hour, then store it
 │   └── spark/                        # (planned)
 │       ├── schemas.py                # StructType for every table
 │       ├── bronze.py
@@ -112,16 +118,19 @@ Defined in [infra/databricks/locals.tf](../infra/databricks/locals.tf) and
 - Raw path layout, one directory per run:
 
   ```text
-  /Volumes/workspace/{env}_raw/landing/{source}/{report}/business_date=YYYY-MM-DD/run_id={uuid}/
+  /Volumes/workspace/{env}_raw/landing/{source}/{report}/{partition}/run_id={uuid}/
   ├── page-1.json    # response bodies exactly as received, numbered from 1 in fetch order
   ├── page-2.json
   └── _SUCCESS       # empty, written after all pages
   ```
 
-  - `run_id` is a new UUID for every run, so a re-run for the same `business_date` writes a new
+  - `{partition}` is `business_date=YYYY-MM-DD` for PSE and `measured_at=YYYY-MM-DDTHH` (UTC) for
+    IMGW `synop`. The IMGW hour is taken from the validated response, never from the clock
+    ([ADR 0005](adr/0005-imgw-current-hour-contract.md)).
+  - `run_id` is a new UUID for every run, so a re-run for the same partition writes a new
     directory next to the old one instead of replacing it.
-  - Pages are uploaded only after every page has passed the data contract and the completeness
-    check; a run that fails those checks stores nothing.
+  - Pages are uploaded only after every page has passed the data contract and the source's
+    completeness or consistency check; a run that fails those checks stores nothing.
   - `_SUCCESS` marks a complete run. A run that fails during upload keeps the pages it already
     wrote, which cannot be deleted (invariant 1), and has no marker. Bronze reads only run
     directories that contain `_SUCCESS`.
@@ -176,7 +185,8 @@ and all affected code together.
   configuration) always go through Pydantic models; inside, use `dataclass(frozen=True)`.
 - Time only as timezone-aware `datetime` (`zoneinfo`). The linter blocks naive datetimes and
   `datetime.now()` without a timezone.
-- Monetary and power values are `Decimal`, not `float` ([ADR 0002](adr/0002-pse-time-paging-and-contract.md)).
+- Monetary, power and weather measurement values are `Decimal`, not `float`
+  ([ADR 0002](adr/0002-pse-time-paging-and-contract.md), [ADR 0005](adr/0005-imgw-current-hour-contract.md)).
 - Errors: a project hierarchy in `errors.py` under `EnergyLakehouseError` (`SourceSchemaError`,
   `SourceIncompleteError`, ...). No bare `except:` and no `except Exception: pass`. Catch only what
   you can handle.
@@ -184,7 +194,7 @@ and all affected code together.
   tested has the wrong shape.
 - HTTP goes through the one client in `ingestion/http.py`: always a `timeout`; retries with
   `tenacity` only for network errors and 5xx responses.
-- Logging through `logging` with the fields `run_id`, `source` and `business_date`. Never `print`,
+- Logging through `logging` with the fields `run_id`, `source` and `partition`. Never `print`,
   never secrets in logs.
 - A docstring only where it explains *why* or the function's contract. A comment that describes
   *what* obvious code does is deleted.

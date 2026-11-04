@@ -2,7 +2,7 @@ import io
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import BinaryIO, Protocol
 from uuid import UUID
 
@@ -26,12 +26,33 @@ class FilesClient(Protocol):
 
 
 @dataclass(frozen=True)
+class RawRun:
+    environment: Environment
+    run_id: UUID
+
+
+@dataclass(frozen=True)
 class RawLocation:
     environment: Environment
     source: str
     report: str
-    business_date: date
+    # One path segment, built by business_date_partition or measured_at_partition.
+    partition: str
     run_id: UUID
+
+
+def business_date_partition(business_date: date) -> str:
+    return f"business_date={business_date.isoformat()}"
+
+
+def measured_at_partition(measured_at_utc: datetime) -> str:
+    # A local or partial hour would put the same measurement under a second directory name.
+    is_utc = measured_at_utc.utcoffset() == timedelta(0)
+    is_whole_hour = measured_at_utc == measured_at_utc.replace(minute=0, second=0, microsecond=0)
+    if not (is_utc and is_whole_hour):
+        msg = f"measured_at must be a whole hour in UTC, got {measured_at_utc!r}"
+        raise ValueError(msg)
+    return f"measured_at={measured_at_utc:%Y-%m-%dT%H}"
 
 
 def build_page_path(location: RawLocation, page_number: int) -> str:
@@ -55,11 +76,11 @@ def upload_pages(
     for path, body in uploads:
         _upload_new_file(files, path, body)
         logger.info(
-            "uploaded %s (run_id=%s source=%s business_date=%s)",
+            "uploaded %s (run_id=%s source=%s partition=%s)",
             path,
             location.run_id,
             location.source,
-            location.business_date,
+            location.partition,
         )
     return tuple(path for path, _ in uploads)
 
@@ -71,8 +92,7 @@ def create_files_client(profile: str) -> FilesClient:
 def _build_run_dir(location: RawLocation) -> str:
     return (
         f"/Volumes/{CATALOG}/{location.environment}_raw/{VOLUME}/{location.source}/"
-        f"{location.report}/business_date={location.business_date.isoformat()}/"
-        f"run_id={location.run_id}"
+        f"{location.report}/{location.partition}/run_id={location.run_id}"
     )
 
 

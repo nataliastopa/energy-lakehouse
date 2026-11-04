@@ -31,6 +31,18 @@ def parse_dtime_utc(value: str) -> datetime:
     return parsed
 
 
+def parse_iso_date(value: str) -> date:
+    msg = f"invalid date {value!r}: expected 'YYYY-MM-DD'"
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError as err:
+        raise ValueError(msg) from err
+    # fromisoformat also accepts the basic format "20261015" and week dates.
+    if parsed.isoformat() != value:
+        raise ValueError(msg)
+    return parsed
+
+
 def compute_period_start_utc(dtime_utc: datetime) -> datetime:
     if dtime_utc.utcoffset() != timedelta(0):
         msg = f"dtime_utc must be timezone-aware UTC, got {dtime_utc!r}"

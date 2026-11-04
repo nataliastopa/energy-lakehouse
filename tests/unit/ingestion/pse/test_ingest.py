@@ -10,7 +10,7 @@ from energy_lakehouse.ingestion.http import HttpClient
 from energy_lakehouse.ingestion.pse.client import build_report_url
 from energy_lakehouse.ingestion.pse.ingest import ingest_business_date
 from energy_lakehouse.ingestion.pse.models import HisWlkCalRow, RcePlnRow
-from energy_lakehouse.ingestion.storage import RawLocation
+from energy_lakehouse.ingestion.storage import RawRun
 
 PSE_FIXTURES = Path(__file__).parents[3] / "fixtures" / "pse"
 PAGE_1 = (PSE_FIXTURES / "rce-pln_2026-10-14_2026-10-15_page1.json").read_bytes()
@@ -31,11 +31,6 @@ def run_dir(report: str, business_date: str, run_id: UUID) -> str:
     )
 
 
-def location(row_model, business_date: date, run_id: UUID) -> RawLocation:
-    report = "rce-pln" if row_model is RcePlnRow else "his-wlk-cal"
-    return RawLocation("dev", "pse", report, business_date, run_id)
-
-
 @pytest.fixture
 def http(session, sleep) -> HttpClient:
     return HttpClient(session, sleep=sleep)
@@ -47,7 +42,7 @@ def test_stores_validated_day_unchanged(http, session, files) -> None:
     body = read_fixture("his-wlk-cal_2026-10-25.json")
     session.add(build_report_url(HisWlkCalRow, business_date), body)
 
-    paths = ingest_business_date(http, files, location(HisWlkCalRow, business_date, RUN_ID))
+    paths = ingest_business_date(http, files, RawRun("dev", RUN_ID), "his-wlk-cal", business_date)
 
     expected_dir = run_dir("his-wlk-cal", "2026-10-25", RUN_ID)
     assert paths == (f"{expected_dir}/page-1.json", f"{expected_dir}/_SUCCESS")
@@ -61,7 +56,7 @@ def test_incomplete_day_stores_nothing(http, session, files) -> None:
     session.add(NEXT_LINK, PAGE_2)
 
     with pytest.raises(SourceIncompleteError):
-        ingest_business_date(http, files, location(RcePlnRow, business_date, RUN_ID))
+        ingest_business_date(http, files, RawRun("dev", RUN_ID), "rce-pln", business_date)
 
     assert session.urls == [build_report_url(RcePlnRow, business_date), NEXT_LINK]
     assert files.calls == []
@@ -74,7 +69,7 @@ def test_contract_break_stores_nothing(http, session, files) -> None:
     session.add(build_report_url(RcePlnRow, business_date), json.dumps(payload).encode())
 
     with pytest.raises(SourceSchemaError):
-        ingest_business_date(http, files, location(RcePlnRow, business_date, RUN_ID))
+        ingest_business_date(http, files, RawRun("dev", RUN_ID), "rce-pln", business_date)
 
     assert files.calls == []
 
@@ -84,18 +79,10 @@ def test_runs_with_different_run_ids_do_not_collide(http, session, files) -> Non
     body = read_fixture("rce-pln_2026-10-15.json")
     session.add(build_report_url(RcePlnRow, business_date), body, body)
 
-    first = ingest_business_date(http, files, location(RcePlnRow, business_date, RUN_ID))
-    second = ingest_business_date(http, files, location(RcePlnRow, business_date, OTHER_RUN_ID))
+    first = ingest_business_date(http, files, RawRun("dev", RUN_ID), "rce-pln", business_date)
+    second = ingest_business_date(
+        http, files, RawRun("dev", OTHER_RUN_ID), "rce-pln", business_date
+    )
 
     assert set(first).isdisjoint(second)
     assert len(files.files) == 4
-
-
-def test_other_source_is_rejected_before_fetching(http, session, files) -> None:
-    imgw = RawLocation("dev", "imgw", "rce-pln", date(2026, 10, 15), RUN_ID)
-
-    with pytest.raises(ValueError, match="imgw"):
-        ingest_business_date(http, files, imgw)
-
-    assert session.urls == []
-    assert files.calls == []

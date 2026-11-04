@@ -10,6 +10,7 @@ from energy_lakehouse.timeutils import (
     compute_period_start_utc,
     count_expected_periods,
     parse_dtime_utc,
+    parse_iso_date,
 )
 
 PSE_FIXTURES = Path(__file__).parents[1] / "fixtures" / "pse"
@@ -113,3 +114,16 @@ def test_parse_dtime_utc_rejects_invalid(value: str) -> None:
 def test_compute_period_start_utc_rejects_non_utc(dtime_utc: datetime) -> None:
     with pytest.raises(ValueError, match="must be timezone-aware UTC"):
         compute_period_start_utc(dtime_utc)
+
+
+def test_parse_iso_date() -> None:
+    assert parse_iso_date("2026-11-03") == date(2026, 11, 3)
+
+
+# date.fromisoformat also accepts the basic format and week dates; neither is an extended date.
+@pytest.mark.parametrize(
+    "value", ["20261103", "2026-W45-2", "2026-02-30", "2026-11-03T17", "2026-11-3", ""]
+)
+def test_parse_iso_date_rejects_invalid(value: str) -> None:
+    with pytest.raises(ValueError, match="expected 'YYYY-MM-DD'"):
+        parse_iso_date(value)

@@ -7,7 +7,7 @@ class SourceSchemaError(EnergyLakehouseError):
 
 
 class SourceIncompleteError(EnergyLakehouseError):
-    """Validated rows do not cover exactly the expected periods of a business date."""
+    """Validated rows are not a complete, consistent set for the period they claim to cover."""
 
 
 class SourceUnavailableError(EnergyLakehouseError):

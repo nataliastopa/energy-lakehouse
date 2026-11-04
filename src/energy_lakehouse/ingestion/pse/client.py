@@ -3,10 +3,10 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from energy_lakehouse.errors import SourceSchemaError
+from energy_lakehouse.ingestion.contract import decode_json
 from energy_lakehouse.ingestion.http import HttpClient
 from energy_lakehouse.ingestion.pse.contract import (
     check_completeness,
-    decode_body,
     read_next_link,
     validate_rows,
 )
@@ -44,7 +44,7 @@ def fetch_pages[RowT: PseRow](
     while next_url is not None:
         body = http.get(next_url)
         pages.append(RawPage(next_url, body))
-        payload = decode_body(body)
+        payload = decode_json(body, "PSE")
         rows.extend(validate_rows(payload, row_model))
         next_url = read_next_link(payload)
         if next_url is not None:

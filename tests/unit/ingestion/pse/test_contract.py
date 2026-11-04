@@ -6,11 +6,12 @@ from pathlib import Path
 import pytest
 
 from energy_lakehouse.errors import SourceIncompleteError, SourceSchemaError
-from energy_lakehouse.ingestion.pse.contract import check_completeness, decode_body, validate_rows
+from energy_lakehouse.ingestion.contract import decode_json
+from energy_lakehouse.ingestion.pse.contract import check_completeness, validate_rows
 from energy_lakehouse.ingestion.pse.models import HisWlkCalRow, PseRow, RcePlnRow
 
 PSE_FIXTURES = Path(__file__).parents[3] / "fixtures" / "pse"
-LOGGER = "energy_lakehouse.ingestion.pse.contract"
+LOGGER = "energy_lakehouse.ingestion.contract"
 DAYS = ("2026-03-29", "2026-04-05", "2026-10-15", "2026-10-25")
 FIXTURES: list[tuple[str, type[PseRow], date]] = [
     (f"{report}_{day}.json", row_model, date.fromisoformat(day))
@@ -24,7 +25,7 @@ def read_fixture(name: str) -> bytes:
 
 
 def load_payload(name: str) -> dict[str, list[dict[str, object]]]:
-    payload = decode_body(read_fixture(name))
+    payload = decode_json(read_fixture(name), "PSE")
     assert isinstance(payload, dict)
     return payload
 
@@ -38,7 +39,7 @@ def test_real_fixture_meets_contract(name, row_model, business_date, caplog) -> 
     text = read_fixture(name)
 
     with caplog.at_level(logging.WARNING, logger=LOGGER):
-        rows = validate_rows(decode_body(text), row_model)
+        rows = validate_rows(decode_json(text, "PSE"), row_model)
     check_completeness(rows, business_date)
 
     assert len(rows) == len(json.loads(text)["value"])
@@ -85,14 +86,14 @@ def test_top_level_array_raises() -> None:
 
 def test_truncated_body_raises() -> None:
     with pytest.raises(SourceSchemaError, match="not valid JSON"):
-        decode_body(read_fixture("rce-pln_2026-10-15.json")[:-1])
+        decode_json(read_fixture("rce-pln_2026-10-15.json")[:-1], "PSE")
 
 
 def test_body_that_is_not_utf8_raises() -> None:
     body = read_fixture("rce-pln_2026-10-15.json").replace(b"00:15:00", b"00:15:0\xff", 1)
 
     with pytest.raises(SourceSchemaError, match="UTF-8"):
-        decode_body(body)
+        decode_json(body, "PSE")
 
 
 @pytest.mark.parametrize(

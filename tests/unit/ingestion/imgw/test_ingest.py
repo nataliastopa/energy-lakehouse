@@ -1,0 +1,76 @@
+import json
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+
+from energy_lakehouse.errors import SourceIncompleteError, SourceSchemaError
+from energy_lakehouse.ingestion.http import HttpClient
+from energy_lakehouse.ingestion.imgw.client import SYNOP_URL
+from energy_lakehouse.ingestion.imgw.ingest import ingest_current_hour
+from energy_lakehouse.ingestion.storage import RawRun
+
+BODY = (Path(__file__).parents[3] / "fixtures" / "imgw" / "synop_2026-11-03.json").read_bytes()
+RUN_ID = UUID("6f1c2b9e-3d4a-4f5b-8c7d-0e1f2a3b4c5d")
+OTHER_RUN_ID = UUID("0b8a7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d")
+
+
+@pytest.fixture
+def http(session, sleep) -> HttpClient:
+    return HttpClient(session, sleep=sleep)
+
+
+def run_dir(run_id: UUID) -> str:
+    return (
+        f"/Volumes/workspace/dev_raw/landing/imgw/synop/measured_at=2026-11-03T17/run_id={run_id}"
+    )
+
+
+def modified_body(index: int, field: str, value: object) -> bytes:
+    payload = json.loads(BODY)
+    payload[index][field] = value
+    return json.dumps(payload).encode()
+
+
+def test_stores_body_unchanged_under_measured_at_from_response(http, session, files) -> None:
+    # The fixture hour is in the past, so a path built from the clock could not match.
+    session.add(SYNOP_URL, BODY)
+
+    paths = ingest_current_hour(http, files, RawRun("dev", RUN_ID))
+
+    expected_dir = run_dir(RUN_ID)
+    assert paths == (f"{expected_dir}/page-1.json", f"{expected_dir}/_SUCCESS")
+    assert files.files[f"{expected_dir}/page-1.json"] == BODY
+    # The fixture ends with "]" and no newline; any re-serialisation would change that.
+    assert files.files[f"{expected_dir}/page-1.json"][-1:] == b"]"
+    assert files.files[f"{expected_dir}/_SUCCESS"] == b""
+
+
+def test_contract_break_stores_nothing(http, session, files) -> None:
+    session.add(SYNOP_URL, modified_body(0, "temperatura", 7.2))
+
+    with pytest.raises(SourceSchemaError):
+        ingest_current_hour(http, files, RawRun("dev", RUN_ID))
+
+    assert files.calls == []
+
+
+def test_inconsistent_response_stores_nothing(http, session, files) -> None:
+    payload = json.loads(BODY)
+    payload[9]["id_stacji"] = payload[8]["id_stacji"]
+    session.add(SYNOP_URL, json.dumps(payload).encode())
+
+    with pytest.raises(SourceIncompleteError):
+        ingest_current_hour(http, files, RawRun("dev", RUN_ID))
+
+    assert files.calls == []
+
+
+def test_runs_with_different_run_ids_do_not_collide(http, session, files) -> None:
+    session.add(SYNOP_URL, BODY, BODY)
+
+    first = ingest_current_hour(http, files, RawRun("dev", RUN_ID))
+    second = ingest_current_hour(http, files, RawRun("dev", OTHER_RUN_ID))
+
+    assert set(first).isdisjoint(second)
+    assert len(files.files) == 4
