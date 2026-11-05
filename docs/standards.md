@@ -56,8 +56,9 @@ energy-lakehouse/
 │   └── postmortems/                  # (planned)
 ├── infra/
 │   ├── bootstrap.sh                  # Terraform state storage in Azure; safe to re-run
-│   └── databricks/                   # schemas and raw volumes: versions.tf, backend.tf, providers.tf,
-│                                     # main.tf, variables.tf, outputs.tf, locals.tf, .terraform.lock.hcl
+│   └── databricks/                   # schemas, raw volumes, ingest service principals and their grants:
+│                                     # versions.tf, backend.tf, providers.tf, main.tf, variables.tf,
+│                                     # outputs.tf, locals.tf, .terraform.lock.hcl
 ├── resources/                        # (planned) Asset Bundle job definitions (YAML)
 ├── src/energy_lakehouse/
 │   ├── __init__.py
@@ -248,7 +249,7 @@ and all affected code together.
   `.terraform.lock.hcl` is committed.
 - Values that differ per environment or are used in more than one place live in `locals`.
   `backend.tf` holds literals because Terraform backends cannot use variables or locals.
-- Every Databricks object has a `comment`. The Azure resources created by `infra/bootstrap.sh` carry
+- Every Databricks object that supports a `comment` has one. The Azure resources created by `infra/bootstrap.sh` carry
   the tags `project` and `env`.
 - `terraform plan` and `terraform apply` run only locally after `az login`
   ([ADR 0004](adr/0004-terraform-state-and-ci.md)).

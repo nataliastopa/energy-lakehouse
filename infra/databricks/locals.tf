@@ -10,6 +10,12 @@ locals {
     gold   = "dbt star schema (facts and dimensions) and marts for the dashboard."
   }
 
+  # SCIM ids of the existing ingest service principals; prod gets its own in a later change
+  # (docs/adr/0007-airflow-runtime.md, decision 3).
+  ingest_service_principal_ids = {
+    dev = "<id>"
+  }
+
   schemas = {
     for pair in setproduct(local.environments, keys(local.layer_comments)) :
     "${pair[0]}_${pair[1]}" => {

@@ -7,3 +7,8 @@ output "volume_full_names" {
   description = "Full names of the landing volumes, keyed by environment."
   value       = { for env, volume in databricks_volume.landing : env => volume.id }
 }
+
+output "ingest_service_principal_application_ids" {
+  description = "Application IDs (OAuth client_id) of the ingest service principals, keyed by environment."
+  value       = { for env, sp in databricks_service_principal.ingest : env => sp.application_id }
+}

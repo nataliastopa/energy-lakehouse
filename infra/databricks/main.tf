@@ -15,3 +15,50 @@ resource "databricks_volume" "landing" {
   volume_type  = "MANAGED"
   comment      = "Landing zone for raw files uploaded by Airflow (ADR 0003)."
 }
+
+# Created by hand in the ADR 0007 spike, so it is imported rather than created.
+import {
+  for_each = local.ingest_service_principal_ids
+  to       = databricks_service_principal.ingest[each.key]
+  id       = each.value
+}
+
+resource "databricks_service_principal" "ingest" {
+  for_each = local.ingest_service_principal_ids
+
+  display_name = "energy-lakehouse-${each.key}-ingest"
+  # The narrowest entitlement that lets the Files API reach a volume (ADR 0007, F33).
+  workspace_consume = true
+
+  # Recreating it gives it a new applicationId, which breaks the Airflow profile file (ADR 0007,
+  # decision 3).
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# databricks_grant, not databricks_grants: it manages only this principal's privileges, so the
+# workspace users group keeps its USE_CATALOG on the catalog.
+resource "databricks_grant" "ingest_catalog" {
+  for_each = local.ingest_service_principal_ids
+
+  catalog    = local.catalog
+  principal  = databricks_service_principal.ingest[each.key].application_id
+  privileges = ["USE_CATALOG"]
+}
+
+resource "databricks_grant" "ingest_schema" {
+  for_each = local.ingest_service_principal_ids
+
+  schema     = databricks_schema.layer["${each.key}_raw"].id
+  principal  = databricks_service_principal.ingest[each.key].application_id
+  privileges = ["USE_SCHEMA"]
+}
+
+resource "databricks_grant" "ingest_volume" {
+  for_each = local.ingest_service_principal_ids
+
+  volume     = databricks_volume.landing[each.key].id
+  principal  = databricks_service_principal.ingest[each.key].application_id
+  privileges = ["READ_VOLUME", "WRITE_VOLUME"]
+}

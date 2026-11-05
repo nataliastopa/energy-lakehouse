@@ -367,9 +367,10 @@ entitlement `workspace-consume` and the grants `USE_CATALOG` on `workspace`, `US
 every Files API call the ingestion code makes with `oauth-m2m`. Option 2 is not needed.
 
 The dev service principal is `energy-lakehouse-dev-ingest` (F25). It exists with exactly one
-entitlement, `workspace-consume`, and no secrets or grants (F34). Terraform imports it in the
-compose pull request; its entitlement and the four grants above are then managed in
-`infra/databricks/`, and its secret is generated when the Airflow profile file is written.
+entitlement, `workspace-consume`, and no secrets or grants (F34). Terraform imports it in its own
+pull request before the compose file (#37); its entitlement and the four grants above are then
+managed in `infra/databricks/`, and its secret is generated when the Airflow profile file is
+written.
 
 The settings contract stays as it is (F10): `ENERGY_LAKEHOUSE_DATABRICKS_PROFILE` names a profile,
 and the profile holds `host`, `client_id` and `client_secret`.
