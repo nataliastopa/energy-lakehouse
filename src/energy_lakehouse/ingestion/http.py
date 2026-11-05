@@ -1,6 +1,7 @@
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from http import HTTPStatus
 
 import requests
@@ -44,6 +45,13 @@ _RETRYABLE = (
 _NOT_RETRYABLE = requests.exceptions.SSLError
 
 
+@dataclass(frozen=True)
+class HttpResponse:
+    body: bytes
+    # Lowercase names: HTTP header names are case-insensitive, so lookups use one spelling.
+    headers: Mapping[str, str]
+
+
 class HttpClient:
     def __init__(
         self, session: requests.Session, sleep: Callable[[float], None] = time.sleep
@@ -53,6 +61,9 @@ class HttpClient:
         self._has_requested = False
 
     def get(self, url: str) -> bytes:
+        return self.get_response(url).body
+
+    def get_response(self, url: str) -> HttpResponse:
         retrying = Retrying(
             stop=stop_after_attempt(MAX_ATTEMPTS),
             wait=wait_exponential(multiplier=BACKOFF_MULTIPLIER_SECONDS, max=BACKOFF_MAX_SECONDS),
@@ -69,7 +80,7 @@ class HttpClient:
             msg = f"GET {url} failed after {MAX_ATTEMPTS} attempts: {err}"
             raise SourceUnavailableError(msg) from err
 
-    def _get_once(self, url: str) -> bytes:
+    def _get_once(self, url: str) -> HttpResponse:
         # Sleeping after the previous response, not timing it, keeps the gap at least this long
         # without a clock; retries go through here too.
         if self._has_requested:
@@ -82,4 +93,5 @@ class HttpClient:
             raise _ServerError(url, status_code)
         if status_code != HTTPStatus.OK:
             raise SourceRequestError(url, status_code)
-        return response.content
+        headers = {name.lower(): value for name, value in response.headers.items()}
+        return HttpResponse(response.content, headers)

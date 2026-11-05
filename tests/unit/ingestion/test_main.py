@@ -8,6 +8,11 @@ import pytest
 
 from energy_lakehouse.ingestion.__main__ import main
 from energy_lakehouse.ingestion.http import HttpClient
+from energy_lakehouse.ingestion.imgw.archive.catalog import (
+    MonthlyFile,
+    StationYearFile,
+    build_archive_url,
+)
 from energy_lakehouse.ingestion.imgw.client import SYNOP_URL
 from energy_lakehouse.ingestion.pse.client import build_report_url
 from energy_lakehouse.ingestion.pse.models import RcePlnRow
@@ -23,6 +28,18 @@ IMGW_BODY = (Path(__file__).parents[2] / "fixtures" / "imgw" / "synop_2026-11-03
 IMGW_PAGE_PATH = re.compile(
     r"/Volumes/workspace/prod_raw/landing/imgw/synop/measured_at=2026-11-03T17/"
     r"run_id=(?P<run_id>[0-9a-f-]{36})/page-1\.json"
+)
+
+ARCHIVE_BODY = (
+    Path(__file__).parents[2] / "fixtures" / "imgw" / "terminowe-synop-2025-295_2026-11-03.zip"
+).read_bytes()
+# The headers recorded for the fixture in tests/fixtures/README.md.
+ARCHIVE_HEADERS = {"last-modified": "Tue, 17 Feb 2026 07:52:42 GMT", "content-length": "338453"}
+ARCHIVE_URL = build_archive_url(StationYearFile(2025, "295"))
+ARCHIVE_ZIP_PATH = re.compile(
+    r"/Volumes/workspace/prod_raw/landing/imgw/synop_archive/file=2025_295_s/"
+    r"last_modified=20260217T075242Z/sha256=[0-9a-f]{64}/"
+    r"run_id=(?P<run_id>[0-9a-f-]{36})/2025_295_s\.zip"
 )
 
 
@@ -70,6 +87,15 @@ def test_each_run_gets_a_new_run_id(http, session, files) -> None:
         ["rce-pln"],
         # The API only serves the current hour, so imgw takes no date.
         ["imgw", "2026-11-03"],
+        ["imgw-archive"],
+        ["imgw-archive", "month"],
+        ["imgw-archive", "month", "2026-13"],
+        ["imgw-archive", "month", "2026-2"],
+        ["imgw-archive", "month", "2026-02-01"],
+        ["imgw-archive", "station-year", "2025"],
+        ["imgw-archive", "station-year", "2025", "29"],
+        ["imgw-archive", "station-year", "25", "295"],
+        ["imgw-archive", "year", "2025", "295"],
         [],
     ],
 )
@@ -139,3 +165,44 @@ def test_imgw_project_error_returns_one_with_one_line_message(http, session, fil
     assert stderr.count("\n") == 1
     assert "row 0" in stderr
     assert files.calls == []
+
+
+def test_imgw_archive_station_year_stores_zip_under_settings_environment(
+    http, session, files
+) -> None:
+    session.add_response(ARCHIVE_URL, ARCHIVE_BODY, ARCHIVE_HEADERS)
+
+    assert main(["imgw-archive", "station-year", "2025", "295"], files=files, http=http) == 0
+
+    zip_paths = [path for path in files.files if path.endswith(".zip")]
+    assert len(zip_paths) == 1
+    match = ARCHIVE_ZIP_PATH.fullmatch(zip_paths[0])
+    assert match is not None
+    assert UUID(match["run_id"]).version == 4
+    assert files.files[zip_paths[0]] == ARCHIVE_BODY
+    assert zip_paths[0].replace("2025_295_s.zip", "_SUCCESS") in files.files
+
+
+def test_imgw_archive_month_requests_the_monthly_file(http, session, files, capsys) -> None:
+    # No fixture body needed: a 404 shows which URL the CLI asked for.
+    session.add(build_archive_url(MonthlyFile(2026, 10)), 404)
+
+    assert main(["imgw-archive", "month", "2026-10"], files=files, http=http) == 1
+
+    assert session.urls == [build_archive_url(MonthlyFile(2026, 10))]
+    stderr = capsys.readouterr().err
+    assert stderr.count("\n") == 1
+    assert "2026_10_s.zip" in stderr
+    assert "404" in stderr
+    assert files.calls == []
+
+
+def test_imgw_archive_same_version_twice_succeeds_and_stores_once(http, session, files) -> None:
+    session.add_response(ARCHIVE_URL, ARCHIVE_BODY, ARCHIVE_HEADERS)
+    session.add_response(ARCHIVE_URL, ARCHIVE_BODY, ARCHIVE_HEADERS)
+    argv = ["imgw-archive", "station-year", "2025", "295"]
+
+    assert main(argv, files=files, http=http) == 0
+    assert main(argv, files=files, http=http) == 0
+
+    assert len(files.files) == 2

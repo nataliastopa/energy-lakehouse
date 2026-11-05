@@ -256,11 +256,22 @@ are UTC.
 | `imgw/synop_2026-11-03.json` | 14183 | 62 | 2026-11-03T18:04:41Z | `https://danepubliczne.imgw.pl/api/data/synop` |
 | `imgw/synop-station-12295_2026-11-03.json` | 231 | 1 | 2026-11-03T18:04:42Z | `https://danepubliczne.imgw.pl/api/data/synop/id/12295` |
 | `imgw/terminowe-synop-2025-295_2026-11-03.zip` | 338453 | 8759 | 2026-11-03T18:06:05Z | `https://danepubliczne.imgw.pl/data/dane_pomiarowo_obserwacyjne/dane_meteorologiczne/terminowe/synop/2025/2025_295_s.zip` |
+| `imgw/terminowe-synop-2026-02_2026-11-04.zip` | 1407644 | 38303 | 2026-11-04T20:34:04Z | `https://danepubliczne.imgw.pl/data/dane_pomiarowo_obserwacyjne/dane_meteorologiczne/terminowe/synop/2026/2026_02_s.zip` |
 
 - Both JSON responses: `content-type: application/json; charset=utf-8`. The all-stations file ends
   with `]`, the per-station file with `}`; neither ends with a newline.
 - The zip: `content-type: application/zip`, `last-modified: Tue, 17 Feb 2026 07:52:42 GMT`. It
-  contains one file, `s_t_295_2025.csv` (3291236 bytes), which ends with `\r\n`.
+  contains one file, `s_t_295_2025.csv` (3291236 bytes), which ends with `\r\n`. SHA-256
+  `6a0826dc55b4b9d6388a90e82e1f29e62803080689ca06d93bb8b7d4355ca558`. A `GET` on 2026-11-04 at
+  20:10:08Z returned the same bytes and the same `last-modified`, with
+  `etag: "52a15-64b005b2ca680"` and `content-length: 338453`.
+- The monthly zip `terminowe-synop-2026-02_2026-11-04.zip` is the smallest of the 2026 monthly
+  files (`HEAD` of `2026_01` to `2026_09` on 2026-11-04: 1407644 to 1688965 bytes). Response
+  headers: `last-modified: Tue, 31 Mar 2026 06:41:59 GMT`, `etag: "157a9c-64e4c439b5bc0"`,
+  `content-length: 1407644`, `content-type: application/zip`. SHA-256
+  `2260f4a13dbd800b337cd13e3a7834dd0f2c2b9fe3e22bc8893eb197a17ae319`. It contains one file,
+  `s_t_02_2026.csv` (14432725 bytes), which ends with `\r\n`: 38303 rows, 57 station codes, `ROK`
+  `2026` and `MC` `02` in every row, and 107 fields in every row with a quote-aware parser.
 - All three files are station Białystok: API `id_stacji` `12295`, archive station code `353230295`,
   archive file number `295`. The station list `wykaz_stacji.csv` (see Archive) maps
   `"353230295","BIAŁYSTOK","  295"`. **Inference:** the API `id_stacji` is the WMO index (`12` +
@@ -396,7 +407,10 @@ URL structure for hourly ("terminowe") synoptic data, `.../terminowe/synop/`:
   letters. These files are Windows-1250.
 - The 2025 Białystok CSV contains only one non-ASCII byte value, `0xa3` (`Ł` in `BIAŁYSTOK`). That
   byte is `Ł` in both Windows-1250 and ISO-8859-2, so this file alone cannot decide between them.
-  **Inference:** the data CSVs are Windows-1250 like the rest of the directory.
+- The 2026-02 monthly CSV also contains `0x8c`, `0x8f` and `0x9c`, which are `Ś`, `Ź` and `ś` in
+  Windows-1250 and control characters in ISO-8859-2. **Inference:** the data CSVs are
+  Windows-1250 like the rest of the directory; the monthly file supports this, and no file seen
+  contradicts it.
 - The API returns ASCII JSON with `\u` escapes, so it has no encoding issue.
 
 ### Missing values in the archive

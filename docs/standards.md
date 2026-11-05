@@ -66,8 +66,8 @@ energy-lakehouse/
 │   ├── log_config.py                 # (planned) logging setup (not logging.py, which shadows the stdlib)
 │   ├── timeutils.py                  # UTC, settlement periods, 23- and 25-hour days
 │   ├── ingestion/
-│   │   ├── __main__.py               # CLI: python -m energy_lakehouse.ingestion <report> <date> | imgw
-│   │   ├── http.py                   # shared client: timeout, retry, rate limit
+│   │   ├── __main__.py               # CLI: python -m energy_lakehouse.ingestion <report> <date> | imgw | imgw-archive
+│   │   ├── http.py                   # shared client: timeout, retry, rate limit, body and headers
 │   │   ├── models.py                 # SourceRow: strict base row model shared by all sources
 │   │   ├── contract.py               # decode JSON, validate rows, warn about unknown fields
 │   │   ├── storage.py                # upload to the raw volume (Databricks SDK), never overwrite
@@ -80,7 +80,12 @@ energy-lakehouse/
 │   │       ├── models.py             # synop row model: used fields only, strings to Decimal (ADR 0005)
 │   │       ├── contract.py           # validate the array, one hour and unique stations (ADR 0005)
 │   │       ├── client.py             # fetch the current hour of all stations, keep the raw body
-│   │       └── ingest.py             # fetch and validate the current hour, then store it
+│   │       ├── ingest.py             # fetch and validate the current hour, then store it
+│   │       └── archive/
+│   │           ├── catalog.py        # monthly and station-year files, their names and URLs (ADR 0006)
+│   │           ├── contract.py       # last-modified, content-length, zip, encoding, columns, identity
+│   │           ├── client.py         # fetch one archive file, keep the raw body and its version
+│   │           └── ingest.py         # fetch and validate one file, store it unless the version exists
 │   └── spark/                        # (planned)
 │       ├── schemas.py                # StructType for every table
 │       ├── bronze.py
@@ -136,6 +141,19 @@ Defined in [infra/databricks/locals.tf](../infra/databricks/locals.tf) and
     directories that contain `_SUCCESS`.
   - Every upload passes `overwrite=False`; the SDK overwrites when the argument is omitted. An
     existing path fails the run with `RawFileExistsError`.
+- IMGW archive files replace earlier versions under the same URL, so their partition names the
+  version ([ADR 0006](adr/0006-imgw-archive-versions.md)):
+
+  ```text
+  /Volumes/workspace/{env}_raw/landing/imgw/synop_archive/file={stem}/last_modified={YYYYMMDDTHHMMSSZ}/sha256={hex}/run_id={uuid}/
+  ├── {stem}.zip     # the archive file exactly as received, under its IMGW name
+  └── _SUCCESS
+  ```
+
+  - `{stem}` is the IMGW file name without `.zip` (`2026_02_s`, `2025_295_s`).
+    `last_modified` is the response header in UTC; `sha256` is the hash of the stored body.
+  - A run that finds a version with a complete run (one that has `_SUCCESS`) stores nothing, so a
+    re-run without an IMGW change leaves the volume as it was.
 - `settings.py` reads `ENERGY_LAKEHOUSE_ENVIRONMENT` (`dev` or `prod`) and
   `ENERGY_LAKEHOUSE_DATABRICKS_PROFILE` (a profile in `~/.databrickscfg`). Both are required; see
   `.env.example`.

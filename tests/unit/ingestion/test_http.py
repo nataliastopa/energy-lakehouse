@@ -29,6 +29,30 @@ def test_returns_body_unchanged_with_timeout(session, sleep) -> None:
     assert sleep.calls == []
 
 
+def test_get_response_keeps_body_and_headers_with_lowercase_names(session, sleep) -> None:
+    # Header names are case-insensitive in HTTP; IMGW sends lowercase, others may not.
+    headers = {"Last-Modified": "Tue, 17 Feb 2026 07:52:42 GMT", "content-length": "5"}
+    session.add_response(URL, b"bytes", headers)
+
+    response = HttpClient(session, sleep=sleep).get_response(URL)
+
+    assert response.body == b"bytes"
+    assert response.headers == {
+        "last-modified": "Tue, 17 Feb 2026 07:52:42 GMT",
+        "content-length": "5",
+    }
+
+
+def test_get_response_retries_like_get(session, sleep) -> None:
+    session.add(URL, 503)
+    session.add_response(URL, BODY, {"content-length": str(len(BODY))})
+
+    response = HttpClient(session, sleep=sleep).get_response(URL)
+
+    assert response.body == BODY
+    assert session.urls == [URL, URL]
+
+
 def test_waits_minimum_interval_before_every_request_after_the_first(session, sleep) -> None:
     session.add(URL, BODY)
     session.add(OTHER_URL, BODY)

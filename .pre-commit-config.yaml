@@ -9,6 +9,11 @@ repos:
       - id: check-yaml
       - id: check-merge-conflict
       - id: check-added-large-files
+        exclude: ^tests/fixtures/imgw/
+      # IMGW monthly archive fixtures are about 1.4 MB (ADR 0006); only this directory gets more.
+      - id: check-added-large-files
+        args: [--maxkb=2048]
+        files: ^tests/fixtures/imgw/
 
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.0

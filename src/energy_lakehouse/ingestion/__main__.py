@@ -1,5 +1,6 @@
 import argparse
 import logging
+import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -10,6 +11,12 @@ import requests
 
 from energy_lakehouse.errors import EnergyLakehouseError
 from energy_lakehouse.ingestion.http import HttpClient
+from energy_lakehouse.ingestion.imgw.archive.catalog import (
+    ArchiveFile,
+    MonthlyFile,
+    StationYearFile,
+)
+from energy_lakehouse.ingestion.imgw.archive.ingest import ingest_archive_file
 from energy_lakehouse.ingestion.imgw.ingest import ingest_current_hour
 from energy_lakehouse.ingestion.pse.ingest import REPORTS, ingest_business_date
 from energy_lakehouse.ingestion.storage import FilesClient, RawRun, create_files_client
@@ -18,6 +25,13 @@ from energy_lakehouse.settings import load_settings
 logger = logging.getLogger(__name__)
 
 IMGW_COMMAND = "imgw"
+IMGW_ARCHIVE_COMMAND = "imgw-archive"
+MONTH_LAYOUT = "month"
+STATION_YEAR_LAYOUT = "station-year"
+# [0-9], not \d, which matches non-ASCII digits too.
+_MONTH = re.compile(r"(?P<year>[0-9]{4})-(?P<month>[0-9]{2})")
+_YEAR = re.compile(r"[0-9]{4}")
+_STATION = re.compile(r"[0-9]{3}")
 
 
 @dataclass(frozen=True)
@@ -31,7 +45,12 @@ class ImgwArgs:
     pass
 
 
-type CliArgs = PseArgs | ImgwArgs
+@dataclass(frozen=True)
+class ImgwArchiveArgs:
+    file: ArchiveFile
+
+
+type CliArgs = PseArgs | ImgwArgs | ImgwArchiveArgs
 
 
 def parse_business_date(value: str) -> date:
@@ -46,6 +65,31 @@ def parse_business_date(value: str) -> date:
     return parsed
 
 
+def parse_month(value: str) -> MonthlyFile:
+    match = _MONTH.fullmatch(value)
+    if match is None:
+        msg = f"invalid month {value!r}: expected YYYY-MM"
+        raise argparse.ArgumentTypeError(msg)
+    try:
+        return MonthlyFile(int(match["year"]), int(match["month"]))
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(str(err)) from err
+
+
+def parse_year(value: str) -> int:
+    if not _YEAR.fullmatch(value):
+        msg = f"invalid year {value!r}: expected YYYY"
+        raise argparse.ArgumentTypeError(msg)
+    return int(value)
+
+
+def parse_station(value: str) -> str:
+    if not _STATION.fullmatch(value):
+        msg = f"invalid station {value!r}: expected the three-digit IMGW file number"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
 def parse_args(argv: Sequence[str] | None) -> CliArgs:
     parser = argparse.ArgumentParser(
         prog="python -m energy_lakehouse.ingestion",
@@ -57,15 +101,31 @@ def parse_args(argv: Sequence[str] | None) -> CliArgs:
         pse.add_argument("business_date", type=parse_business_date, help="YYYY-MM-DD")
     # No date: the IMGW API serves only the newest hour.
     commands.add_parser(IMGW_COMMAND, help="IMGW synop measurements for the current hour")
+    # The run names the file and its layout; nothing is inferred from the calendar (ADR 0006).
+    archive = commands.add_parser(IMGW_ARCHIVE_COMMAND, help="one IMGW synop archive file")
+    layouts = archive.add_subparsers(dest="layout", required=True)
+    month = layouts.add_parser(MONTH_LAYOUT, help="all stations for one month (current year)")
+    month.add_argument("month", type=parse_month, help="YYYY-MM")
+    station_year = layouts.add_parser(
+        STATION_YEAR_LAYOUT, help="one station for one year (closed years)"
+    )
+    station_year.add_argument("year", type=parse_year, help="YYYY")
+    station_year.add_argument("station", type=parse_station, help="file number, e.g. 295")
     namespace = parser.parse_args(argv)
     if namespace.command == IMGW_COMMAND:
         return ImgwArgs()
+    if namespace.command == IMGW_ARCHIVE_COMMAND:
+        if namespace.layout == MONTH_LAYOUT:
+            return ImgwArchiveArgs(namespace.month)
+        return ImgwArchiveArgs(StationYearFile(namespace.year, namespace.station))
     return PseArgs(namespace.command, namespace.business_date)
 
 
 def ingest(args: CliArgs, http: HttpClient, files: FilesClient, run: RawRun) -> tuple[str, ...]:
     if isinstance(args, ImgwArgs):
         return ingest_current_hour(http, files, run)
+    if isinstance(args, ImgwArchiveArgs):
+        return ingest_archive_file(http, files, run, args.file)
     return ingest_business_date(http, files, run, args.report, args.business_date)
 
 
