@@ -1,0 +1,97 @@
+# 0011. Databricks job deployment
+
+## Status
+
+Accepted
+
+## Date
+
+2026-11-06
+
+## Context
+
+Issue #51. Bronze and silver run as Databricks serverless jobs. Terraform already manages schemas,
+volumes, the ingest service principals and their grants (ADR 0004). ADR 0004 mentions that jobs are
+deployed with Databricks Asset Bundles, while `docs/standards.md` (Deployment) said the decision was
+still to come; this ADR makes the decision.
+
+### Facts
+
+Documentation, checked on 2026-11-06:
+
+- F1. The product is now "Declarative Automation Bundles (formerly known as Databricks Asset
+  Bundles)" and needs Databricks CLI "v0.218.0 or above".
+  Source: https://docs.databricks.com/aws/en/dev-tools/bundles/
+- F2. CLI 1.20.0: "The Terraform deployment engine was removed." Bundles deploy with the direct
+  engine, independent of the project's Terraform.
+  Source: https://docs.databricks.com/aws/en/release-notes/dev-tools/bundles
+- F3. A bundle builds a wheel with `build: uv build --wheel` as an artifact.
+  Source: https://docs.databricks.com/aws/en/dev-tools/bundles/library-dependencies
+- F4. For serverless tasks, "the task environment is required to be specified using
+  environment_key in the task settings."
+  Source: https://docs.databricks.com/aws/en/dev-tools/bundles/resources
+- F5. "Serverless compute is supported with the notebook, Python script, dbt, Python wheel, and JAR
+  task types." Source: https://docs.databricks.com/aws/en/jobs/run-serverless-jobs
+- F6. The Terraform provider pinned in `infra/databricks/.terraform.lock.hcl` (1.141.0) supports an
+  `environment` block on `databricks_job`, but building and uploading a wheel is outside the
+  resource. Source:
+  https://raw.githubusercontent.com/databricks/terraform-provider-databricks/v1.141.0/docs/resources/job.md
+- F7. `MODIFY` on a table: "The user must also have `SELECT` on the table."
+  Source: https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges
+
+Smoke test on dev, 2026-11-06, Databricks CLI v1.23.0, profile `energy-lakehouse`:
+
+- F8. A bundle created with `databricks bundle init default-python` and trimmed to one serverless
+  `python_wheel_task` worked on Free Edition: `bundle validate`, `bundle deploy` (5 s, including
+  `uv build --wheel` and the upload), `bundle run` (65 s end to end, run TERMINATED SUCCESS) and
+  `bundle destroy` (2 s). `databricks jobs list` showed no job afterwards.
+- F9. The template sets `environment_version: "5"`; the smoke test set `"6"`.
+
+### Options considered
+
+1. **Bundles for jobs, Terraform for everything else** (chosen).
+   - One tool builds, uploads and deploys the wheel with the job definition (F3, F8).
+   - Two deployment tools, each with its own state; the bundle no longer shares Terraform's engine
+     (F2).
+2. **Terraform `databricks_job`.**
+   - One tool and one plan for all Databricks objects.
+   - The wheel has to be built and uploaded outside Terraform (F6), and every code release becomes
+     an infrastructure apply against the shared state (ADR 0004).
+3. **Bundles with source files, no wheel.**
+   - Simplest upload, but imports from `src/` depend on how files are synced, and the deployed code
+     is not the same artifact that tests ran against.
+
+## Decision
+
+- Jobs are defined in a bundle (`databricks.yml`, job YAML in `resources/`) and run the project's
+  wheel, built by `uv build --wheel`, as `python_wheel_task` tasks.
+- Terraform keeps schemas, volumes, service principals and grants (ADR 0004). The bundle defines
+  no Unity Catalog objects.
+- Targets `dev` and `prod`. Every job environment sets `environment_version: "6"` explicitly (F9,
+  ADR 0010).
+- `run_as` is a new service principal `energy-lakehouse-{env}-transform`, created by Terraform
+  with these grants and nothing else:
+  - `USE_CATALOG` on `workspace`;
+  - `USE_SCHEMA` on `{env}_raw` and `READ_VOLUME` on `{env}_raw.landing`, with no write privilege
+    on raw;
+  - `USE_SCHEMA`, `CREATE_TABLE`, `SELECT` and `MODIFY` on `{env}_bronze` and `{env}_silver`.
+    `SELECT` is needed because MERGE updates the target table (F7).
+- Deploys run only locally, with the admin CLI profile: `databricks bundle deploy -t {env}`. CI
+  holds no Databricks credentials (ADR 0004) and runs no bundle command that needs them.
+- Airflow will trigger the jobs through the package CLI, in a `transform` DAG
+  (`airflow/dags/transform.py`, planned). That wiring is a separate decision.
+
+## Consequences
+
+- A release is a local `bundle deploy`, separate from `make tf-apply`. The transform service
+  principal and its grants must be applied with Terraform before the first deploy that uses it.
+- Nothing in CI checks the bundle; an invalid `databricks.yml` surfaces only at a local
+  `bundle validate`.
+- The bundle keeps its own deployment state in the workspace, outside the Azure Terraform state.
+- Not verified on Free Edition: `run_as` with a service principal, and which role the deploying
+  user needs on that principal. The first deploy to dev, in the implementation pull request,
+  decides, and this ADR is amended then.
+- Fallback if `run_as` with a service principal does not work on Free Edition: the jobs run as the
+  deploying admin. That is an exception to least privilege, recorded in this ADR when the
+  amendment is made; the transform service principal and its grants are then not created.
+- Environment version 6 is pinned in the bundle; moving to a newer version follows ADR 0010.

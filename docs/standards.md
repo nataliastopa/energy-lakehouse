@@ -64,7 +64,7 @@ energy-lakehouse/
 │   └── databricks/                   # schemas, raw volumes, ingest service principals and their grants:
 │                                     # versions.tf, backend.tf, providers.tf, main.tf, variables.tf,
 │                                     # outputs.tf, locals.tf, .terraform.lock.hcl
-├── resources/                        # (planned) Asset Bundle job definitions (YAML)
+├── resources/                        # (planned) bundle job definitions (YAML), ADR 0011
 ├── src/energy_lakehouse/
 │   ├── __init__.py
 │   ├── settings.py                   # pydantic-settings: all environment configuration
@@ -101,7 +101,8 @@ energy-lakehouse/
 │       ├── bronze.py
 │       ├── quarantine.py
 │       ├── silver/                   # energy_price.py, grid_generation.py, weather.py
-│       └── jobs/                     # silver_job.py, the only place with Spark I/O
+│       └── jobs/                     # bronze_job.py, silver_job.py, the only place with Spark I/O;
+│                                     # run listing and driver-side unzip (ADR 0012)
 ├── tests/
 │   ├── conftest.py                   # (planned) Spark session, shared fixtures
 │   ├── fixtures/                     # pse/, imgw/, README.md (source and fetch time of each file)
@@ -113,7 +114,7 @@ energy-lakehouse/
 ├── .pre-commit-config.yaml
 ├── .python-version
 ├── .sqlfluff                         # (planned)
-├── databricks.yml                    # (planned)
+├── databricks.yml                    # (planned) bundle with dev and prod targets, ADR 0011
 ├── docker-compose.yml                # local Airflow, LocalExecutor (ADR 0007)
 ├── Makefile
 ├── pyproject.toml
@@ -316,8 +317,10 @@ exception needs an ADR with its reasoning before the code is written.
 - Infrastructure: `make tf-init`, `make tf-plan` and `make tf-apply`, run locally only. CI has no
   deploy workflow and holds no Azure or Databricks credentials
   ([ADR 0004](adr/0004-terraform-state-and-ci.md)).
-- How Databricks jobs and dbt are deployed to prod will be decided in a future ADR, when the first
-  jobs exist.
+- Databricks jobs: a bundle with the project wheel, deployed locally with
+  `databricks bundle deploy -t {env}`; Terraform keeps schemas, volumes, service principals and
+  grants ([ADR 0011](adr/0011-databricks-job-deployment.md)).
+- How dbt is deployed to prod will be decided in a future ADR.
 
 ### Dependencies
 
@@ -336,8 +339,9 @@ exception needs an ADR with its reasoning before the code is written.
   Version updates of existing dependencies go in their own pull request, never alongside other
   changes.
 - Library versions must match the Databricks serverless runtime. The Python version is recorded in
-  [ADR 0001](adr/0001-python-version.md); the PySpark version must be checked in the Databricks
-  documentation and recorded in an ADR before PySpark is added.
+  [ADR 0001](adr/0001-python-version.md); the PySpark version is checked in the Databricks
+  documentation and recorded in an ADR before PySpark is added
+  ([ADR 0010](adr/0010-spark-runtime-and-local-tests.md)).
 
 ### Data
 

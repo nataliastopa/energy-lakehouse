@@ -1,0 +1,115 @@
+# 0012. Bronze design
+
+## Status
+
+Accepted
+
+## Date
+
+2026-11-06
+
+## Context
+
+Issue #51. Bronze reads raw files from the `landing` volume (layout in `docs/standards.md`, Data
+layout in Databricks) and must read only run directories that contain `_SUCCESS`. Raw holds
+several complete runs per PSE business date, because PSE partitions are always stored again and a
+rerun stores both reports again (ADR 0009), and some IMGW hours have more than one complete run:
+those stored before ADR 0008, and two runs racing on the same hour (ADR 0008, Consequences).
+
+### Facts
+
+Documentation, checked on 2026-11-06:
+
+- F1. Auto Loader supports "Unity Catalog volumes (`/Volumes/`)". On volumes, "File notifications
+  without file events" are unsupported, so it uses directory listing.
+  Sources: https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/,
+  https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-detection-modes
+- F2. No Auto Loader option restricts input to directories that contain a marker file. The
+  documented `pathGlobFilter` matches file names only.
+  Sources: https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/options,
+  https://spark.apache.org/docs/4.2.0/sql-data-sources-generic-options.html
+- F3. Text reader `wholetext`: "If true, read each file from input path(s) as a single row."
+  Source: https://spark.apache.org/docs/4.2.0/sql-data-sources-text.html
+- F4. `_metadata.file_path` is the "File path of the input file" and the column "is available for
+  all input file formats".
+  Source: https://docs.databricks.com/aws/en/ingestion/file-metadata-column
+- F5. Spark's CSV compression codecs are `none`, `bzip2`, `gzip`, `lz4`, `snappy` and `deflate`;
+  zip is not one of them. Source: https://spark.apache.org/docs/4.2.0/sql-data-sources-csv.html
+- F6. Volumes "provide Portable Operating System Interface (POSIX)-style paths".
+  Source: https://docs.databricks.com/aws/en/volumes/volume-files
+
+Smoke test on dev, 2026-11-06, serverless environment version 6:
+
+- F7. `os.scandir` over `/Volumes/workspace/dev_raw/landing/pse/rce-pln/` found 90 partitions,
+  90 `run_id=` directories, all with `_SUCCESS`, in 11.3 s: about 0.12 s per partition.
+- F8. `open()` and `zipfile` on `2025_295_s.zip` in the volume took 0.3 s; the single member
+  `s_t_295_2025.csv` decoded as `cp1250` with `BIAŁYSTOK` intact.
+- F9. `multiLine` JSON reads gave one row per PSE page (a `value` array) and one row per station
+  for an IMGW synop page (62 rows), so the shape of a parsed page differs by source.
+
+### Options considered
+
+1. **Batch job that lists complete run directories** (chosen).
+   - Reads exactly the runs that have `_SUCCESS`; plain Python over POSIX paths (F6), testable
+     locally with a temporary directory.
+   - Listing cost grows with the number of partitions listed (F7), so the range must be bounded.
+2. **Auto Loader on `_SUCCESS` files, then a batch read of each run.**
+   - Auto Loader tracks which runs are done, but needs a checkpoint and a `foreachBatch`, and
+     still reads the pages outside Auto Loader (F2).
+3. **Auto Loader on the page files.**
+   - Simplest stream, but it would ingest pages of incomplete runs (F2), which the raw layout
+     forbids.
+
+## Decision
+
+### 1. Input: complete runs within a partition range
+
+- A batch job in `spark/jobs/`, no Auto Loader.
+- The job lists `run_id=` directories that contain `_SUCCESS`, only within a partition range
+  derived from the triggering data interval plus a fixed lookback: PSE `business_date=` dates and
+  IMGW `measured_at=` hours. The lookback length is chosen, with its reason, in the pull request
+  that adds the job.
+- IMGW archive versions are listed per `file=` directory.
+- A full scan of a report is a manual mode, run in batches because of the Free Edition quota
+  (`docs/standards.md`, Environment constraints). At about 0.12 s per partition (F7), listing the
+  whole PSE history from June 2024 takes minutes.
+
+### 2. Tables and key
+
+- One table per source and report in `{env}_bronze`.
+- Columns: `source`, `report`, `raw_partition` (the partition path segment or segments between
+  the report and `run_id=`), `run_id`, `file_name`, `body` (string), `ingested_at_utc`.
+- Key: `(source, report, raw_partition, run_id, file_name)`.
+- Writes are `MERGE ... when not matched then insert` only. A run already in bronze is never
+  updated, so a rerun for the same interval leaves the table unchanged (invariant 2).
+
+### 3. Reading files
+
+- JSON pages: `spark.read.text` with `wholetext=True`, one row per file (F3), with
+  `_metadata.file_path` giving the path from which `raw_partition`, `run_id` and `file_name` are taken
+  (F4). The body is kept exactly as stored; no JSON parsing in bronze.
+- IMGW archive: Spark cannot read zip (F5). The job opens each zip on the driver with `open()` and
+  `zipfile` (F6, F8), in `spark/jobs/`, and writes one row per CSV member, decoded from `cp1250`.
+  `file_name` is the member name. No UDFs.
+
+### 4. Left to silver
+
+Parsing JSON and CSV, exploding PSE `value` (F9), casting to `Decimal`, and choosing one run among
+several complete runs of the same partition all belong to silver.
+
+## Consequences
+
+- Bronze is a faithful, append-only copy of complete raw runs, including duplicate runs; silver
+  must deduplicate them.
+- A run stored for a partition outside the range, such as a backfill (ADR 0009), is not picked up
+  by scheduled runs; the manual mode covers it.
+- The archive body is held in driver memory; the largest member seen is about 16 MB (ADR 0006,
+  F13). Not verified: creating a DataFrame from a string that size through Spark Connect. The
+  first dev run of the archive job checks it.
+- Fallback if that fails: the driver extracts the CSV member into a managed volume
+  `{env}_bronze.staging` (created by Terraform in a later pull request), and bronze reads it with
+  `spark.read.text` and `wholetext=True`. Raw stays untouched; staging holds derived copies only.
+  Not verified: whether the text reader can decode `cp1250`; F3's page documents no encoding
+  option, so the driver may have to write the member as UTF-8.
+- The listing logic and row building are pure Python and DataFrame code and are unit-tested
+  locally (ADR 0010); the MERGE is checked on dev.
