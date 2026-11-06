@@ -4,7 +4,7 @@ import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from uuid import uuid4
 
 import requests
@@ -16,16 +16,22 @@ from energy_lakehouse.ingestion.imgw.archive.catalog import (
     MonthlyFile,
     StationYearFile,
 )
-from energy_lakehouse.ingestion.imgw.archive.ingest import ingest_archive_file
+from energy_lakehouse.ingestion.imgw.archive.ingest import (
+    ingest_archive_file,
+    ingest_scheduled_months,
+)
 from energy_lakehouse.ingestion.imgw.ingest import ingest_current_hour
 from energy_lakehouse.ingestion.pse.ingest import REPORTS, ingest_business_date
+from energy_lakehouse.ingestion.pse.schedule import compute_business_date
 from energy_lakehouse.ingestion.storage import FilesClient, RawRun, create_files_client
 from energy_lakehouse.settings import load_settings
+from energy_lakehouse.timeutils import parse_iso_utc_datetime
 
 logger = logging.getLogger(__name__)
 
 IMGW_COMMAND = "imgw"
 IMGW_ARCHIVE_COMMAND = "imgw-archive"
+SCHEDULED_COMMAND = "scheduled"
 MONTH_LAYOUT = "month"
 STATION_YEAR_LAYOUT = "station-year"
 # [0-9], not \d, which matches non-ASCII digits too.
@@ -50,7 +56,18 @@ class ImgwArchiveArgs:
     file: ArchiveFile
 
 
-type CliArgs = PseArgs | ImgwArgs | ImgwArchiveArgs
+@dataclass(frozen=True)
+class ScheduledPseArgs:
+    report: str
+    run_time: datetime
+
+
+@dataclass(frozen=True)
+class ScheduledArchiveArgs:
+    run_time: datetime
+
+
+type CliArgs = PseArgs | ImgwArgs | ImgwArchiveArgs | ScheduledPseArgs | ScheduledArchiveArgs
 
 
 def parse_business_date(value: str) -> date:
@@ -90,6 +107,13 @@ def parse_station(value: str) -> str:
     return value
 
 
+def parse_run_time(value: str) -> datetime:
+    try:
+        return parse_iso_utc_datetime(value)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(str(err)) from err
+
+
 def parse_args(argv: Sequence[str] | None) -> CliArgs:
     parser = argparse.ArgumentParser(
         prog="python -m energy_lakehouse.ingestion",
@@ -111,9 +135,29 @@ def parse_args(argv: Sequence[str] | None) -> CliArgs:
     )
     station_year.add_argument("year", type=parse_year, help="YYYY")
     station_year.add_argument("station", type=parse_station, help="file number, e.g. 295")
+    # Airflow passes data_interval_end and nothing else; every scheduling rule is applied here
+    # (ADR 0007, decision 5). The current hour needs no run time, so imgw has no entry.
+    scheduled = commands.add_parser(
+        SCHEDULED_COMMAND, help="derive what to fetch from the run time of a scheduled run"
+    )
+    reports = scheduled.add_subparsers(dest="scheduled_command", required=True)
+    run_time_help = "data_interval_end, e.g. 2026-11-06T15:00:00Z"
+    for report in sorted(REPORTS):
+        scheduled_pse = reports.add_parser(
+            report, help=f"PSE {report} for the business date of the run"
+        )
+        scheduled_pse.add_argument("run_time", type=parse_run_time, help=run_time_help)
+    scheduled_archive = reports.add_parser(
+        IMGW_ARCHIVE_COMMAND, help="IMGW monthly archive files expected at the run time"
+    )
+    scheduled_archive.add_argument("run_time", type=parse_run_time, help=run_time_help)
     namespace = parser.parse_args(argv)
     if namespace.command == IMGW_COMMAND:
         return ImgwArgs()
+    if namespace.command == SCHEDULED_COMMAND:
+        if namespace.scheduled_command == IMGW_ARCHIVE_COMMAND:
+            return ScheduledArchiveArgs(namespace.run_time)
+        return ScheduledPseArgs(namespace.scheduled_command, namespace.run_time)
     if namespace.command == IMGW_ARCHIVE_COMMAND:
         if namespace.layout == MONTH_LAYOUT:
             return ImgwArchiveArgs(namespace.month)
@@ -126,6 +170,17 @@ def ingest(args: CliArgs, http: HttpClient, files: FilesClient, run: RawRun) -> 
         return ingest_current_hour(http, files, run)
     if isinstance(args, ImgwArchiveArgs):
         return ingest_archive_file(http, files, run, args.file)
+    if isinstance(args, ScheduledArchiveArgs):
+        return ingest_scheduled_months(http, files, run, args.run_time).stored_paths
+    if isinstance(args, ScheduledPseArgs):
+        business_date = compute_business_date(args.report, args.run_time)
+        logger.info(
+            "run time %s is business_date=%s for %s",
+            args.run_time.isoformat(),
+            business_date.isoformat(),
+            args.report,
+        )
+        return ingest_business_date(http, files, run, args.report, business_date)
     return ingest_business_date(http, files, run, args.report, args.business_date)
 
 

@@ -70,6 +70,7 @@ energy-lakehouse/
 │   ├── timeutils.py                  # UTC, settlement periods, 23- and 25-hour days
 │   ├── ingestion/
 │   │   ├── __main__.py               # CLI: python -m energy_lakehouse.ingestion <report> <date> | imgw | imgw-archive
+│   │   │                             # | scheduled (<report> | imgw-archive) <run_time>
 │   │   ├── http.py                   # shared client: timeout, retry, rate limit, body and headers
 │   │   ├── models.py                 # SourceRow: strict base row model shared by all sources
 │   │   ├── contract.py               # decode JSON, validate rows, warn about unknown fields
@@ -78,7 +79,8 @@ energy-lakehouse/
 │   │   │   ├── models.py             # Pydantic row models: used fields only, values as Decimal
 │   │   │   ├── contract.py           # value envelope, nextLink, completeness check (ADR 0002)
 │   │   │   ├── client.py             # fetch a business date, follow nextLink, keep raw bodies
-│   │   │   └── ingest.py             # fetch and validate one business date, then store its pages
+│   │   │   ├── ingest.py             # fetch and validate one business date, then store its pages
+│   │   │   └── schedule.py           # business date of a scheduled run, per report (ADR 0007)
 │   │   └── imgw/
 │   │       ├── models.py             # synop row model: used fields only, strings to Decimal (ADR 0005)
 │   │       ├── contract.py           # validate the array, one hour and unique stations (ADR 0005)
@@ -88,7 +90,9 @@ energy-lakehouse/
 │   │           ├── catalog.py        # monthly and station-year files, their names and URLs (ADR 0006)
 │   │           ├── contract.py       # last-modified, content-length, zip, encoding, columns, identity
 │   │           ├── client.py         # fetch one archive file, keep the raw body and its version
-│   │           └── ingest.py         # fetch and validate one file, store it unless the version exists
+│   │           ├── ingest.py         # fetch and validate one file, store it unless the version exists;
+│   │           │                     # a scheduled run over every expected month
+│   │           └── schedule.py       # monthly files expected at a run time, tolerated 404s (ADR 0007)
 │   └── spark/                        # (planned)
 │       ├── schemas.py                # StructType for every table
 │       ├── bronze.py
@@ -260,7 +264,15 @@ and all affected code together.
 
 ### Airflow
 
-- TaskFlow API (`@dag`, `@task`). Each task calls one function from the package.
+- TaskFlow API (`@dag`, `@task`). The package lives in its own venv, not in Airflow's environment,
+  so a DAG cannot import it ([ADR 0007](adr/0007-airflow-runtime.md)). Each task runs one command
+  of the package CLI (`python -m energy_lakehouse.ingestion ...`) with the venv's interpreter, and
+  fails when the command exits non-zero.
+- A scheduled task passes `data_interval_end` as an extended ISO 8601 UTC string
+  (`2026-11-06T15:00:00Z`) to a `scheduled` command and nothing else. Business dates, the
+  archive files to request and which 404s are tolerated are derived from it in the package, never
+  in the DAG: `CronTriggerTimetable` intervals have zero length, so the interval itself names no
+  business day.
 - XCom carries only small values between tasks (a path, a record count), never data.
 - The time window always comes from `data_interval_start` / `data_interval_end`.
 - `default_args` set `retries`, `retry_exponential_backoff` and `on_failure_callback`;

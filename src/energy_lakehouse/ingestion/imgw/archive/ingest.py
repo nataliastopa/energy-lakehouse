@@ -1,8 +1,17 @@
 import logging
+from dataclasses import dataclass
+from datetime import datetime
+from http import HTTPStatus
 
+from energy_lakehouse.errors import (
+    EnergyLakehouseError,
+    ScheduledFilesFailedError,
+    SourceRequestError,
+)
 from energy_lakehouse.ingestion.http import HttpClient
-from energy_lakehouse.ingestion.imgw.archive.catalog import ArchiveFile
+from energy_lakehouse.ingestion.imgw.archive.catalog import ArchiveFile, MonthlyFile
 from energy_lakehouse.ingestion.imgw.archive.client import fetch_archive_file
+from energy_lakehouse.ingestion.imgw.archive.schedule import ScheduledMonth, list_scheduled_months
 from energy_lakehouse.ingestion.storage import (
     FilesClient,
     RawLocation,
@@ -17,6 +26,12 @@ logger = logging.getLogger(__name__)
 
 SOURCE = "imgw"
 REPORT = "synop_archive"
+
+
+@dataclass(frozen=True)
+class ScheduledArchiveResult:
+    stored_paths: tuple[str, ...]
+    tolerated_missing: tuple[MonthlyFile, ...]
 
 
 def ingest_archive_file(
@@ -37,3 +52,58 @@ def ingest_archive_file(
         )
         return ()
     return upload_files(files, location, [(f"{file.stem}.zip", result.body)])
+
+
+def ingest_scheduled_months(
+    http: HttpClient, files: FilesClient, run: RawRun, run_time: datetime
+) -> ScheduledArchiveResult:
+    scheduled = list_scheduled_months(run_time)
+    stored: list[str] = []
+    tolerated: list[MonthlyFile] = []
+    failures: list[tuple[str, EnergyLakehouseError]] = []
+    # Every month is tried even after a failure, so one broken file does not hold back the others.
+    for month in scheduled:
+        try:
+            stored.extend(ingest_archive_file(http, files, run, month.file))
+        except SourceRequestError as err:
+            if err.status_code == HTTPStatus.NOT_FOUND and month.is_missing_tolerated:
+                _log_tolerated_missing(run, month)
+                tolerated.append(month.file)
+            else:
+                failures.append((month.file.stem, err))
+        except EnergyLakehouseError as err:
+            failures.append((month.file.stem, err))
+    logger.info(
+        "scheduled archive run: %d files stored, %d missing and tolerated, %d failed "
+        "(run_id=%s source=%s)",
+        len(stored),
+        len(tolerated),
+        len(failures),
+        run.run_id,
+        SOURCE,
+    )
+    if failures:
+        raise ScheduledFilesFailedError(len(scheduled), tuple(failures))
+    return ScheduledArchiveResult(tuple(stored), tuple(tolerated))
+
+
+def _log_tolerated_missing(run: RawRun, month: ScheduledMonth) -> None:
+    # A missing newest month is normal in the first days of every month. A missing month of a
+    # closed year means IMGW switched to station-year files, which then need fetching.
+    level = logging.WARNING if month.is_closed_year else logging.INFO
+    reasons = [
+        reason
+        for reason, applies in (
+            ("closed year", month.is_closed_year),
+            ("newest expected month", month.is_newest_expected),
+        )
+        if applies
+    ]
+    logger.log(
+        level,
+        "monthly file not found, tolerated: %s (run_id=%s source=%s file=%s)",
+        ", ".join(reasons),
+        run.run_id,
+        SOURCE,
+        month.file.stem,
+    )

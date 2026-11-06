@@ -15,7 +15,7 @@ from energy_lakehouse.ingestion.imgw.archive.catalog import (
 )
 from energy_lakehouse.ingestion.imgw.client import SYNOP_URL
 from energy_lakehouse.ingestion.pse.client import build_report_url
-from energy_lakehouse.ingestion.pse.models import RcePlnRow
+from energy_lakehouse.ingestion.pse.models import HisWlkCalRow, RcePlnRow
 
 PSE_FIXTURES = Path(__file__).parents[2] / "fixtures" / "pse"
 BODY = (PSE_FIXTURES / "rce-pln_2026-10-15.json").read_bytes()
@@ -96,6 +96,16 @@ def test_each_run_gets_a_new_run_id(http, session, files) -> None:
         ["imgw-archive", "station-year", "2025", "29"],
         ["imgw-archive", "station-year", "25", "295"],
         ["imgw-archive", "year", "2025", "295"],
+        ["scheduled"],
+        ["scheduled", "rce-pln"],
+        ["scheduled", "rce-pln", "2026-10-14"],
+        ["scheduled", "rce-pln", "2026-10-14T14:00:00"],
+        ["scheduled", "rce-pln", "2026-10-14T16:00:00+02:00"],
+        ["scheduled", "rce-pln", "20261014T140000Z"],
+        ["scheduled", "imgw-archive"],
+        ["scheduled", "imgw-archive", "2026-11-06T15:00:00+01:00"],
+        # The current hour needs no run time, so it has no scheduled command.
+        ["scheduled", "imgw", "2026-11-06T15:00:00Z"],
         [],
     ],
 )
@@ -206,3 +216,62 @@ def test_imgw_archive_same_version_twice_succeeds_and_stores_once(http, session,
     assert main(argv, files=files, http=http) == 0
 
     assert len(files.files) == 2
+
+
+MONTHLY_BODY = (
+    Path(__file__).parents[2] / "fixtures" / "imgw" / "terminowe-synop-2026-02_2026-11-04.zip"
+).read_bytes()
+# The headers recorded for the fixture in tests/fixtures/README.md.
+MONTHLY_HEADERS = {"last-modified": "Tue, 31 Mar 2026 06:41:59 GMT", "content-length": "1407644"}
+
+
+def test_scheduled_rce_pln_fetches_the_day_after_the_warsaw_run_date(http, session, files) -> None:
+    session.add(URL, BODY)
+
+    assert main(["scheduled", "rce-pln", "2026-10-14T14:00:00+00:00"], files=files, http=http) == 0
+
+    assert session.urls == [URL]
+    page_paths = [path for path in files.files if path.endswith(".json")]
+    assert len(page_paths) == 1
+    assert PAGE_PATH.fullmatch(page_paths[0]) is not None
+
+
+def test_scheduled_his_wlk_cal_fetches_the_day_before_the_warsaw_run_date(
+    http, session, files
+) -> None:
+    url = build_report_url(HisWlkCalRow, date(2026, 10, 15))
+    session.add(url, (PSE_FIXTURES / "his-wlk-cal_2026-10-15.json").read_bytes())
+
+    assert main(["scheduled", "his-wlk-cal", "2026-10-16T14:00:00Z"], files=files, http=http) == 0
+
+    assert session.urls == [url]
+    assert any("/his-wlk-cal/business_date=2026-10-15/" in path for path in files.files)
+
+
+def test_scheduled_imgw_archive_stored_and_tolerated_returns_zero(http, session, files) -> None:
+    for month in range(1, 13):
+        url = build_archive_url(MonthlyFile(2026, month))
+        if month == 2:
+            session.add_response(url, MONTHLY_BODY, MONTHLY_HEADERS)
+        else:
+            session.add(url, 404)
+
+    assert main(["scheduled", "imgw-archive", "2027-01-06T15:00:00Z"], files=files, http=http) == 0
+
+    assert [path for path in files.files if path.endswith(".zip")] != []
+
+
+def test_scheduled_imgw_archive_untolerated_404_returns_one_after_later_months(
+    http, session, files, capsys
+) -> None:
+    session.add(build_archive_url(MonthlyFile(2026, 1)), 404)
+    session.add_response(build_archive_url(MonthlyFile(2026, 2)), MONTHLY_BODY, MONTHLY_HEADERS)
+
+    assert main(["scheduled", "imgw-archive", "2026-03-05T15:00:00Z"], files=files, http=http) == 1
+
+    assert any(path.endswith("2026_02_s.zip") for path in files.files)
+    stderr = capsys.readouterr().err
+    assert stderr.startswith("error: ")
+    assert stderr.count("\n") == 1
+    assert "2026_01_s" in stderr
+    assert "404" in stderr

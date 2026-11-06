@@ -1,7 +1,14 @@
+import re
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 WARSAW = ZoneInfo("Europe/Warsaw")
+# datetime.fromisoformat also accepts the basic format, a space separator and -00:00, and it
+# silently drops fraction digits after the sixth; the shape is checked first so none slips through.
+# [0-9], not \d, which matches non-ASCII digits too.
+_ISO_UTC_DATETIME = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)"
+)
 PERIOD_LENGTH = timedelta(minutes=15)
 DTIME_UTC_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -41,6 +48,24 @@ def parse_iso_date(value: str) -> date:
     if parsed.isoformat() != value:
         raise ValueError(msg)
     return parsed
+
+
+def parse_iso_utc_datetime(value: str) -> datetime:
+    msg = f"invalid run time {value!r}: expected 'YYYY-MM-DDTHH:MM:SS[.ffffff]' with Z or +00:00"
+    if not _ISO_UTC_DATETIME.fullmatch(value):
+        raise ValueError(msg)
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError as err:
+        raise ValueError(msg) from err
+
+
+def to_warsaw_date(moment: datetime) -> date:
+    # astimezone on a naive datetime would silently assume the process time zone.
+    if moment.tzinfo is None:
+        msg = f"expected a timezone-aware datetime, got {moment!r}"
+        raise ValueError(msg)
+    return moment.astimezone(WARSAW).date()
 
 
 def compute_period_start_utc(dtime_utc: datetime) -> datetime:

@@ -1,17 +1,26 @@
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
 import pytest
 
-from energy_lakehouse.errors import SourceSchemaError
+from energy_lakehouse.errors import (
+    ScheduledFilesFailedError,
+    SourceRequestError,
+    SourceSchemaError,
+    SourceUnavailableError,
+)
 from energy_lakehouse.ingestion.http import HttpClient
 from energy_lakehouse.ingestion.imgw.archive.catalog import (
     MonthlyFile,
     StationYearFile,
     build_archive_url,
 )
-from energy_lakehouse.ingestion.imgw.archive.ingest import ingest_archive_file
+from energy_lakehouse.ingestion.imgw.archive.ingest import (
+    ingest_archive_file,
+    ingest_scheduled_months,
+)
 from energy_lakehouse.ingestion.storage import RawRun
 
 FIXTURES = Path(__file__).parents[4] / "fixtures" / "imgw"
@@ -122,3 +131,144 @@ def test_mislabelled_content_stores_nothing(http, session, files) -> None:
         ingest_archive_file(http, files, RawRun("dev", RUN_ID), other)
 
     assert files.calls == []
+
+
+JANUARY_2027 = datetime(2027, 1, 6, 15, tzinfo=UTC)
+
+
+def serve_2026_with_only_february(session, december_headers=None) -> None:
+    for month in range(1, 13):
+        url = build_archive_url(MonthlyFile(2026, month))
+        if month == 2:
+            session.add_response(url, MONTHLY, MONTHLY_HEADERS)
+        elif month == 12 and december_headers is not None:
+            session.add_response(url, MONTHLY, december_headers)
+        else:
+            session.add(url, 404)
+
+
+def tolerated_records(caplog) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if "not found, tolerated" in r.getMessage()]
+
+
+def test_scheduled_tolerates_404_for_newest_month_at_info(http, session, files, caplog) -> None:
+    session.add(build_archive_url(MonthlyFile(2026, 1)), 404)
+
+    with caplog.at_level(logging.INFO):
+        result = ingest_scheduled_months(
+            http, files, RawRun("dev", RUN_ID), datetime(2026, 2, 5, 15, tzinfo=UTC)
+        )
+
+    assert result.stored_paths == ()
+    assert result.tolerated_missing == (MonthlyFile(2026, 1),)
+    assert files.calls == []
+    [record] = tolerated_records(caplog)
+    # The normal state in the first days of every month, so not a warning.
+    assert record.levelno == logging.INFO
+    assert "newest expected month" in record.getMessage()
+    assert "closed year" not in record.getMessage()
+    assert f"run_id={RUN_ID}" in record.getMessage()
+    assert "file=2026_01_s" in record.getMessage()
+
+
+def test_scheduled_january_stores_what_exists_and_tolerates_closed_year(
+    http, session, files, caplog
+) -> None:
+    serve_2026_with_only_february(session)
+
+    with caplog.at_level(logging.INFO):
+        result = ingest_scheduled_months(http, files, RawRun("dev", RUN_ID), JANUARY_2027)
+
+    assert session.urls == [build_archive_url(MonthlyFile(2026, m)) for m in range(1, 13)]
+    assert len(result.stored_paths) == 2
+    assert files.files[result.stored_paths[0]] == MONTHLY
+    assert result.tolerated_missing == tuple(MonthlyFile(2026, m) for m in range(1, 13) if m != 2)
+    records = tolerated_records(caplog)
+    assert len(records) == 11
+    # A closed year means the station-year files need fetching, so every one is a warning,
+    # December included although it is also the newest expected month.
+    assert all(r.levelno == logging.WARNING for r in records)
+    assert all("closed year" in r.getMessage() for r in records)
+    [december] = [r for r in records if "file=2026_12_s" in r.getMessage()]
+    assert "newest expected month" in december.getMessage()
+
+
+def test_scheduled_failure_does_not_stop_later_months(http, session, files) -> None:
+    # May: January and March are neither newest nor in a closed year, April is newest.
+    session.add(build_archive_url(MonthlyFile(2026, 1)), 404)
+    session.add_response(build_archive_url(MONTHLY_FILE), MONTHLY, MONTHLY_HEADERS)
+    session.add(build_archive_url(MonthlyFile(2026, 3)), 404)
+    session.add(build_archive_url(MonthlyFile(2026, 4)), 404)
+
+    with pytest.raises(ScheduledFilesFailedError) as excinfo:
+        ingest_scheduled_months(
+            http, files, RawRun("dev", RUN_ID), datetime(2026, 5, 6, 15, tzinfo=UTC)
+        )
+
+    assert session.urls == [build_archive_url(MonthlyFile(2026, m)) for m in range(1, 5)]
+    assert [path for path in files.files if path.endswith(".zip")] == [
+        f"{ROOT}/file=2026_02_s/last_modified=20260331T064159Z/sha256={MONTHLY_SHA256}/"
+        f"run_id={RUN_ID}/2026_02_s.zip"
+    ]
+    failures = excinfo.value.failures
+    assert [stem for stem, _ in failures] == ["2026_01_s", "2026_03_s"]
+    assert all(isinstance(err, SourceRequestError) for _, err in failures)
+    message = str(excinfo.value)
+    assert "2026_01_s" in message
+    assert "2026_03_s" in message
+    assert "404" in message
+    assert "2026_04_s" not in message
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "error_type"),
+    [((403,), SourceRequestError), ((500, 500, 500, 500), SourceUnavailableError)],
+    ids=["403", "5xx"],
+)
+def test_scheduled_other_errors_on_tolerated_month_fail(
+    http, session, files, outcomes, error_type
+) -> None:
+    session.add(build_archive_url(MonthlyFile(2026, 1)), *outcomes)
+
+    with pytest.raises(ScheduledFilesFailedError) as excinfo:
+        ingest_scheduled_months(
+            http, files, RawRun("dev", RUN_ID), datetime(2026, 2, 5, 15, tzinfo=UTC)
+        )
+
+    [(stem, err)] = excinfo.value.failures
+    assert stem == "2026_01_s"
+    assert isinstance(err, error_type)
+
+
+def test_scheduled_contract_break_on_tolerated_month_fails(http, session, files) -> None:
+    # December answers 200 without last-modified, so its version cannot be named.
+    serve_2026_with_only_february(session, december_headers={"content-length": "1407644"})
+
+    with pytest.raises(ScheduledFilesFailedError) as excinfo:
+        ingest_scheduled_months(http, files, RawRun("dev", RUN_ID), JANUARY_2027)
+
+    [(stem, err)] = excinfo.value.failures
+    assert stem == "2026_12_s"
+    assert isinstance(err, SourceSchemaError)
+    assert any(path.endswith("2026_02_s.zip") for path in files.files)
+
+
+def test_scheduled_rerun_stores_nothing_new(http, session, files) -> None:
+    serve_2026_with_only_february(session)
+    serve_2026_with_only_february(session)
+    ingest_scheduled_months(http, files, RawRun("dev", RUN_ID), JANUARY_2027)
+    stored = dict(files.files)
+
+    result = ingest_scheduled_months(http, files, RawRun("dev", OTHER_RUN_ID), JANUARY_2027)
+
+    assert result.stored_paths == ()
+    assert files.files == stored
+
+
+def test_scheduled_unexpected_error_propagates_at_once(http, session, files) -> None:
+    session.add(build_archive_url(MonthlyFile(2026, 1)), RuntimeError("boom"))
+
+    with pytest.raises(RuntimeError, match="boom"):
+        ingest_scheduled_months(http, files, RawRun("dev", RUN_ID), JANUARY_2027)
+
+    assert len(session.urls) == 1

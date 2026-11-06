@@ -47,3 +47,12 @@ class SourceFutureTimeError(EnergyLakehouseError):
         )
         self.measured_at_utc = measured_at_utc
         self.now_utc = now_utc
+
+
+class ScheduledFilesFailedError(EnergyLakehouseError):
+    """Some files of a scheduled run failed; the others were still fetched and stored."""
+
+    def __init__(self, total: int, failures: tuple[tuple[str, EnergyLakehouseError], ...]) -> None:
+        details = "; ".join(f"{name}: {error}" for name, error in failures)
+        super().__init__(f"{len(failures)} of {total} scheduled files failed: {details}")
+        self.failures = failures

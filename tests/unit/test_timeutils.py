@@ -11,6 +11,7 @@ from energy_lakehouse.timeutils import (
     count_expected_periods,
     parse_dtime_utc,
     parse_iso_date,
+    parse_iso_utc_datetime,
 )
 
 PSE_FIXTURES = Path(__file__).parents[1] / "fixtures" / "pse"
@@ -127,3 +128,45 @@ def test_parse_iso_date() -> None:
 def test_parse_iso_date_rejects_invalid(value: str) -> None:
     with pytest.raises(ValueError, match="expected 'YYYY-MM-DD'"):
         parse_iso_date(value)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("2026-11-06T15:00:00Z", datetime(2026, 11, 6, 15, tzinfo=UTC)),
+        ("2026-11-06T15:00:00+00:00", datetime(2026, 11, 6, 15, tzinfo=UTC)),
+        ("2026-11-06T15:00:00.5Z", datetime(2026, 11, 6, 15, 0, 0, 500000, tzinfo=UTC)),
+        (
+            "2026-11-06T15:00:00.123456+00:00",
+            datetime(2026, 11, 6, 15, 0, 0, 123456, tzinfo=UTC),
+        ),
+    ],
+)
+def test_parse_iso_utc_datetime(value: str, expected: datetime) -> None:
+    parsed = parse_iso_utc_datetime(value)
+
+    assert parsed == expected
+    assert parsed.utcoffset() == timedelta(0)
+
+
+# datetime.fromisoformat accepts the basic format, a space, -00:00 and truncates a seventh
+# fraction digit; none of them is the extended UTC form the CLI promises.
+@pytest.mark.parametrize(
+    "value",
+    [
+        "20261106T150000Z",
+        "2026-11-06T15:00:00",
+        "2026-11-06T16:00:00+01:00",
+        "2026-11-06T15:00:00-00:00",
+        "2026-11-06",
+        "2026-11-06T15:00Z",
+        "2026-11-06 15:00:00Z",
+        "2026-11-06T15:00:00.1234567Z",
+        "2026-11-06T15:00:00z",
+        "2026-13-06T15:00:00Z",
+        "",
+    ],
+)
+def test_parse_iso_utc_datetime_rejects_invalid(value: str) -> None:
+    with pytest.raises(ValueError, match="expected 'YYYY-MM-DDTHH:MM:SS"):
+        parse_iso_utc_datetime(value)
