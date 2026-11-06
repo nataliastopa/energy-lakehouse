@@ -30,11 +30,14 @@ energy-lakehouse/
 │   ├── Dockerfile                    # apache/airflow image plus the package in a separate venv from uv.lock
 │   ├── check_timezone.py             # build step: Europe/Warsaw offsets on both 2026 DST days
 │   ├── create_databricks_profile.sh  # service principal secret into the profile file outside the repo
-│   └── dags/                         # (planned)
-│       ├── ingest_pse.py
-│       ├── ingest_imgw.py
-│       ├── transform.py
-│       └── snapshot_reference.py
+│   ├── dags/
+│   │   ├── ingestion_defaults.py     # venv CLI path, default_args, failure log, data_interval_end in UTC
+│   │   ├── ingest_pse.py             # rce_pln and his_wlk_cal, 16:00 Europe/Warsaw, catchup from go-live
+│   │   ├── ingest_imgw.py            # synop, every 15 minutes
+│   │   ├── ingest_imgw_archive.py    # archive, 16:00 Europe/Warsaw
+│   │   ├── transform.py              # (planned)
+│   │   └── snapshot_reference.py     # (planned)
+│   └── tests/                        # DAG tests (unittest) run by make airflow-test inside the image
 ├── dbt/                              # (planned)
 │   ├── dbt_project.yml
 │   ├── packages.yml                  # dbt_utils, dbt_expectations, versions pinned
@@ -437,7 +440,9 @@ Runs on every commit after `uv run pre-commit install`, and on all files in CI.
   locally after `az login`. `tf-init` refuses to change the lock file.
 - `make airflow-build`, `make airflow-up`, `make airflow-down`: build, start and stop the local
   Airflow; `airflow-down` keeps the metadata database volume. `make airflow-profile` writes the
-  Databricks profile file for the scheduler.
+  Databricks profile file for the scheduler. `make airflow-test` runs the DAG tests with unittest
+  in the `airflow-dag-processor` image, which mounts no Databricks credentials; host pytest and CI
+  do not collect them.
 
 ### [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 

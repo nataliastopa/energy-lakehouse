@@ -18,6 +18,8 @@ RUN uv sync --locked --no-dev --no-install-project
 # README.md is the project's readme in pyproject.toml, which the build backend reads.
 COPY --chown=airflow:0 README.md ./
 COPY --chown=airflow:0 src/ src/
+# Containers run as the host uid with gid 0, not as airflow, and COPY keeps host modes like 600.
+RUN chmod -R g+rX src
 RUN uv sync --locked --no-dev \
     && venv/bin/python -c "import energy_lakehouse.ingestion"
 

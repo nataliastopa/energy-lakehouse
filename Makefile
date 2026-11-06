@@ -1,4 +1,4 @@
-.PHONY: lint test tf-init tf-plan tf-apply airflow-build airflow-up airflow-down airflow-profile
+.PHONY: lint test tf-init tf-plan tf-apply airflow-build airflow-up airflow-down airflow-profile airflow-test
 
 TF := terraform -chdir=infra/databricks
 
@@ -26,6 +26,12 @@ airflow-build:
 
 airflow-up:
 	docker compose up -d
+
+# DAG tests need Airflow, which only the image has. The DAG processor parses DAGs like this and,
+# unlike the scheduler, mounts no Databricks credentials; --no-deps leaves the database stopped.
+airflow-test:
+	docker compose run --rm --no-deps -T -v ./airflow/tests:/opt/airflow/tests:ro \
+		airflow-dag-processor python -m unittest discover -s /opt/airflow/tests -v
 
 # Keeps the metadata database volume.
 airflow-down:
