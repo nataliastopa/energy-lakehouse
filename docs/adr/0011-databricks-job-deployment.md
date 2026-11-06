@@ -95,3 +95,32 @@ Smoke test on dev, 2026-11-06, Databricks CLI v1.23.0, profile `energy-lakehouse
   deploying admin. That is an exception to least privilege, recorded in this ADR when the
   amendment is made; the transform service principal and its grants are then not created.
 - Environment version 6 is pinned in the bundle; moving to a newer version follows ADR 0010.
+
+## Amendments
+
+### 2026-11-06: run_as with the transform service principal works on Free Edition
+
+First dev deploy and runs of `bronze_pse` (issue #57), Databricks CLI v1.23.0:
+
+- A1. The first `bundle deploy` failed creating the job: "The user creating or updating the job
+  must have 'servicePrincipal.user' role on the service principal" (403). The principal's rule
+  set held only `roles/servicePrincipal.manager` for the admin.
+- A2. Fix: Terraform `databricks_access_control_rule_set.transform` keeps that rule and adds
+  `roles/servicePrincipal.user` for the admin (`data.databricks_current_user`). The resource is
+  authoritative for the rule set. After it was applied, the deploy created the job and its
+  permissions.
+- A3. The first run (<id>) failed at start: "does not have access to Databricks
+  Workspace". `workspace-consume`, enough for the Files API (ADR 0007, F33), does not cover jobs.
+  Fix: `workspace_access = true` on the transform principal in place of `workspace_consume`;
+  the ingest principal is unchanged. Data access still comes only from the Unity Catalog grants.
+- A4. The bundle grants the principal `CAN_VIEW` on the deployment, so it can read the wheel from
+  the deployer's bundle folder.
+- A5. Run <id> (`rce-pln`, 2026-11-01..2026-11-05) ended TERMINATED SUCCESS as the
+  service principal: the wheel and its dependencies installed on environment version 6, and 5
+  files gave 5 rows. An identical second run added 0 rows. The table is owned by the principal.
+
+- A6. The admin, though owner of the schemas, had no `SELECT` on the table the principal created.
+  Terraform `databricks_grant.admin_dev_layer_schema` gives the admin `USE_SCHEMA` and `SELECT`
+  on `dev_bronze` and `dev_silver`, for checking job results on dev; prod gets no such grant.
+
+The fallback (jobs run as the deploying admin) is not needed.

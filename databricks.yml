@@ -1,0 +1,33 @@
+# Jobs only; Terraform keeps schemas, volumes, service principals and grants (ADR 0011).
+bundle:
+  name: energy-lakehouse
+
+include:
+  - resources/*.yml
+
+variables:
+  transform_service_principal:
+    description: Application ID of the transform service principal, the jobs' run_as.
+
+artifacts:
+  energy_lakehouse:
+    type: whl
+    build: uv build --wheel
+    path: .
+
+targets:
+  # A prod target is added after the prod transform service principal exists.
+  dev:
+    default: true
+    variables:
+      # Terraform output transform_service_principal_application_ids["dev"] (infra/databricks).
+      transform_service_principal: "<id>"
+    run_as:
+      service_principal_name: ${var.transform_service_principal}
+    permissions:
+      # Without it the bundle folder's own CAN_MANAGE for the deployer is not declared.
+      - level: CAN_MANAGE
+        user_name: ${workspace.current_user.userName}
+      # The run_as principal reads the deployed wheel from the deployer's bundle folder.
+      - level: CAN_VIEW
+        service_principal_name: ${var.transform_service_principal}

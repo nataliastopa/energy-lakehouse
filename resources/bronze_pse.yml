@@ -1,0 +1,35 @@
+resources:
+  jobs:
+    bronze_pse:
+      name: bronze-pse-${bundle.target}
+      # Triggered with an explicit range (ADR 0012); empty defaults make a run without one fail.
+      parameters:
+        - name: report
+          default: ""
+        - name: from_date
+          default: ""
+        - name: to_date
+          default: ""
+      tasks:
+        - task_key: bronze
+          environment_key: default
+          python_wheel_task:
+            package_name: energy_lakehouse
+            entry_point: bronze-job
+            parameters:
+              - --environment
+              - ${bundle.target}
+              - --source
+              - pse
+              - --report
+              - "{{job.parameters.report}}"
+              - --from-date
+              - "{{job.parameters.from_date}}"
+              - --to-date
+              - "{{job.parameters.to_date}}"
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "6"
+            dependencies:
+              - ../dist/*.whl

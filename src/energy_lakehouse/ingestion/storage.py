@@ -12,16 +12,16 @@ from databricks.sdk.errors import NotFound, ResourceConflict
 from databricks.sdk.service.files import DirectoryEntry
 
 from energy_lakehouse.errors import RawFileExistsError
-from energy_lakehouse.settings import Environment
+from energy_lakehouse.raw_layout import (
+    BUSINESS_DATE_PREFIX,
+    RUN_ID_PREFIX,
+    SUCCESS_MARKER,
+    Environment,
+    build_landing_dir,
+)
 
 logger = logging.getLogger(__name__)
 
-# infra/databricks/locals.tf and main.tf
-CATALOG = "workspace"
-VOLUME = "landing"
-# Written after all pages; bronze reads only runs that have it.
-SUCCESS_MARKER = "_SUCCESS"
-RUN_ID_PREFIX = "run_id="
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -49,7 +49,7 @@ class RawLocation:
 
 
 def business_date_partition(business_date: date) -> str:
-    return f"business_date={business_date.isoformat()}"
+    return f"{BUSINESS_DATE_PREFIX}{business_date.isoformat()}"
 
 
 def measured_at_partition(measured_at_utc: datetime) -> str:
@@ -85,7 +85,7 @@ def build_marker_path(location: RawLocation) -> str:
 
 def build_partition_dir(location: RawLocation) -> str:
     return (
-        f"/Volumes/{CATALOG}/{location.environment}_raw/{VOLUME}/{location.source}/"
+        f"{build_landing_dir(location.environment)}/{location.source}/"
         f"{location.report}/{location.partition}"
     )
 

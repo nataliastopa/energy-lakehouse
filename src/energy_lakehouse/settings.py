@@ -1,14 +1,11 @@
-from typing import Literal
-
 from pydantic import Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from energy_lakehouse.errors import ConfigurationError
+from energy_lakehouse.raw_layout import Environment
 
 # The Databricks SDK reads its own DATABRICKS_* variables; a project prefix keeps ours apart.
 ENV_PREFIX = "ENERGY_LAKEHOUSE_"
-
-type Environment = Literal["dev", "prod"]
 
 
 class Settings(BaseSettings):

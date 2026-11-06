@@ -3,6 +3,10 @@ locals {
   catalog      = "workspace"
   environments = toset(["dev", "prod"])
 
+  # Databricks account of the workspace, from `databricks auth describe -p energy-lakehouse`
+  # (account_id in ~/.databrickscfg); confirmed by reading a rule set under it on 2026-11-06.
+  account_id = "<id>"
+
   layer_comments = {
     raw    = "Raw PSE and IMGW API responses as files in the landing volume. Append-only."
     bronze = "Raw files loaded into Delta tables with explicit schemas."

@@ -64,10 +64,12 @@ energy-lakehouse/
 │   └── databricks/                   # schemas, raw volumes, ingest and transform service principals and their grants:
 │                                     # versions.tf, backend.tf, providers.tf, main.tf, variables.tf,
 │                                     # outputs.tf, locals.tf, .terraform.lock.hcl
-├── resources/                        # (planned) bundle job definitions (YAML), ADR 0011
+├── resources/                        # bundle job definitions (YAML), ADR 0011
+│   └── bronze_pse.yml                # serverless wheel task: PSE raw runs into bronze
 ├── src/energy_lakehouse/
 │   ├── __init__.py
 │   ├── settings.py                   # pydantic-settings: all environment configuration
+│   ├── raw_layout.py                 # raw volume names and path segments, shared by ingestion and Spark
 │   ├── errors.py                     # project exception hierarchy
 │   ├── log_config.py                 # (planned) logging setup (not logging.py, which shadows the stdlib)
 │   ├── timeutils.py                  # UTC, settlement periods, 23- and 25-hour days
@@ -101,8 +103,10 @@ energy-lakehouse/
 │       ├── bronze.py                 # (file_path, body) to bronze rows; key parsed from the path
 │       ├── quarantine.py             # (planned)
 │       ├── silver/                   # (planned) energy_price.py, grid_generation.py, weather.py
-│       └── jobs/                     # (planned) bronze_job.py, silver_job.py, the only place with
-│                                     # Spark I/O; run listing and driver-side unzip (ADR 0012)
+│       └── jobs/                     # the only place with Spark I/O (ADR 0012)
+│           ├── raw_runs.py           # page files of complete runs in a business_date range
+│           ├── bronze_job.py         # CLI: raw runs into {env}_bronze, MERGE insert only
+│           └── silver_job.py         # (planned)
 ├── tests/
 │   ├── conftest.py                   # local Spark session bound to 127.0.0.1 (ADR 0010)
 │   ├── fixtures/                     # pse/, imgw/, README.md (source and fetch time of each file)
@@ -114,7 +118,7 @@ energy-lakehouse/
 ├── .pre-commit-config.yaml
 ├── .python-version
 ├── .sqlfluff                         # (planned)
-├── databricks.yml                    # (planned) bundle with dev and prod targets, ADR 0011
+├── databricks.yml                    # bundle, dev target (prod after its service principal), ADR 0011
 ├── docker-compose.yml                # local Airflow, LocalExecutor (ADR 0007)
 ├── Makefile
 ├── pyproject.toml

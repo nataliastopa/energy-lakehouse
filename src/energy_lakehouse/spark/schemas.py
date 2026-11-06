@@ -12,3 +12,8 @@ BRONZE_SCHEMA = T.StructType(
         T.StructField("ingested_at_utc", T.TimestampType(), nullable=False),
     ]
 )
+
+BRONZE_KEY = ("source", "report", "raw_partition", "run_id", "file_name")
+
+# The text reader's only column; with wholetext, one row per file (ADR 0012).
+RAW_TEXT_SCHEMA = T.StructType([T.StructField("value", T.StringType())])

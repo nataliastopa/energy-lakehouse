@@ -113,3 +113,11 @@ several complete runs of the same partition all belong to silver.
   option, so the driver may have to write the member as UTF-8.
 - The listing logic and row building are pure Python and DataFrame code and are unit-tested
   locally (ADR 0010); the MERGE is checked on dev.
+
+## Amendments
+
+### 2026-11-06: lookback
+
+- Scheduled runs list business dates from 7 days before the data interval to its end. A catchup
+  after a week offline writes partitions at most a week back, so 7 days covers them; a longer gap
+  is loaded by the same job with a wide range (manual mode). Issue #57.

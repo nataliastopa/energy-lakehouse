@@ -27,3 +27,7 @@ dbt/dbt_packages/
 # Airflow and misc
 logs/
 .DS_Store
+
+# Databricks bundle
+.databricks/
+dist/

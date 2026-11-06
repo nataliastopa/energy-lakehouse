@@ -67,9 +67,14 @@ resource "databricks_service_principal" "transform" {
   for_each = local.transform_environments
 
   display_name = "energy-lakehouse-${each.key}-transform"
-  # The narrowest entitlement, as for the ingest principal (ADR 0007, F33); what it can touch is
-  # decided by the Unity Catalog grants below.
-  workspace_consume = true
+  # workspace-consume was enough for the Files API (ADR 0007, F33), but a job run as this
+  # principal failed with "does not have access to Databricks Workspace" (run <id>,
+  # 2026-11-06). Workspace access "grants access to core workspace features such as notebooks,
+  # jobs, models, and pipelines" (https://docs.databricks.com/aws/en/security/auth/entitlements);
+  # the provider cannot combine it with workspace_consume (provider v1.141.0,
+  # docs/resources/service_principal.md). Data access still comes only from the Unity Catalog
+  # grants below.
+  workspace_access = true
 
   # Recreating it gives it a new applicationId, which the bundle's run_as references (ADR 0011).
   lifecycle {
@@ -109,4 +114,40 @@ resource "databricks_grant" "transform_layer_schema" {
   schema     = databricks_schema.layer[each.key].id
   principal  = databricks_service_principal.transform[each.value].application_id
   privileges = ["USE_SCHEMA", "CREATE_TABLE", "SELECT", "MODIFY"]
+}
+
+# The admin who runs make tf-apply and bundle deploy.
+data "databricks_current_user" "admin" {}
+
+# Dev only: lets the admin check job results independently of the job's own logs, since the
+# tables are owned by the transform principal and schema ownership gives no SELECT on them
+# (ADR 0011, amendment). Prod gets no such grant.
+resource "databricks_grant" "admin_dev_layer_schema" {
+  for_each = toset(["dev_bronze", "dev_silver"])
+
+  schema     = databricks_schema.layer[each.key].id
+  principal  = data.databricks_current_user.admin.user_name
+  privileges = ["USE_SCHEMA", "SELECT"]
+}
+
+# Authoritative: it replaces the whole rule set of the principal, so every rule found before
+# Terraform managed it is repeated here, or applying would remove it.
+resource "databricks_access_control_rule_set" "transform" {
+  for_each = local.transform_environments
+
+  name = "accounts/${local.account_id}/servicePrincipals/${databricks_service_principal.transform[each.key].application_id}/ruleSets/default"
+
+  # Present before Terraform: the creator of a service principal becomes its manager. Kept so
+  # the admin can still manage it.
+  grant_rules {
+    principals = [data.databricks_current_user.admin.acl_principal_id]
+    role       = "roles/servicePrincipal.manager"
+  }
+
+  # A job's run_as needs its deployer to hold this role on the principal (403 on the first
+  # bundle deploy, ADR 0011).
+  grant_rules {
+    principals = [data.databricks_current_user.admin.acl_principal_id]
+    role       = "roles/servicePrincipal.user"
+  }
 }
