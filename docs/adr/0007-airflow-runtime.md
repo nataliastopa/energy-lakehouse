@@ -247,12 +247,42 @@ Time zone database:
   `ZoneInfo("Europe/Warsaw")` gives UTC+2 at 2026-03-29 12:00 and UTC+1 at 2026-10-25 12:00.
   `uv.lock` has no `tzdata` package.
 
+Manual run of the compose setup (issue #39), 2026-11-05, with `airflow/Dockerfile`,
+`docker-compose.yml` and `airflow/create_databricks_profile.sh` from that change:
+
+- F35. `make airflow-build` built the image in about 15 s. `airflow/check_timezone.py` passed in
+  both Airflow's interpreter and the package's venv, and `energy_lakehouse.ingestion` imports in
+  the venv. With `build:` in the shared `x-airflow-common` block, Compose built the same image four
+  times, once per Airflow service; with `build:` on `airflow-init` only, a rebuild exports one
+  image. The other Airflow services set `pull_policy: never`, so Compose never looks for the
+  local-only image in a registry. A clean start (image removed, then `make airflow-up`) built the
+  image through `airflow-init` and all four long-running services became healthy, but Compose
+  first tried to pull the image for `airflow-init`, which has both `image:` and `build:`, and
+  printed "pull access denied for energy-lakehouse-airflow, repository does not exist or may
+  require 'docker login'". `airflow-init` now sets `pull_policy: build`, so the image is always
+  built and never pulled.
+- F36. `make airflow-profile` created a secret for `energy-lakehouse-dev-ingest` with a 90-day
+  lifetime (`expire_time` `2027-02-03T18:50:46Z`) and wrote
+  `~/.config/energy-lakehouse/airflow.databrickscfg` with mode 600 in a mode-700 directory
+  excluded from Time Machine. No secret value was printed.
+- F37. `make airflow-up`: `postgres`, `airflow-apiserver`, `airflow-scheduler` and
+  `airflow-dag-processor` healthy; `airflow-init` exited 0.
+- F38. Inside `airflow-scheduler`, running as `AIRFLOW_UID` set to the host uid, the ingestion CLI
+  started by hand loaded profile `energy-lakehouse-dev-ingest` (`host`, `auth_type`, `client_id`,
+  `client_secret`) from `/run/energy-lakehouse/databrickscfg`, the read-only mount of the mode-600
+  file, and stored `pse/rce-pln/business_date=2026-10-17` with `page-1.json` and `_SUCCESS`; exit
+  code 0.
+- F39. `docker stats` with the stack running: scheduler 434.1 MiB, apiserver 266.4 MiB,
+  dag-processor 162.4 MiB, postgres 43.7 MiB, about 0.9 GiB in total, with Docker limited to
+  7.748 GiB.
+
 ### Inferences
 
 - I1. The tag without a Python suffix moved to 3.13 (F5), so only the `-python3.12` tag satisfies
   ADR 0001.
 - I2. With four ingestion DAGs and one maintainer, the Celery broker, worker and Flower solve no
-  problem here. How much memory the trimmed stack saves was not measured.
+  problem here. The trimmed stack uses about 0.9 GiB (F39); the full Celery stack was not run, so
+  the saving itself was not measured.
 - I3. The host's CLI tokens are in the macOS keychain (`auth_storage = secure`, no
   `~/.databricks/`, F11), so they cannot be mounted into a Linux container. A CLI inside the
   container would need its own browser login.
@@ -296,8 +326,8 @@ Options:
 3. **Stay on Airflow 2.x.** No reason found: the project has no Airflow code to migrate.
 
 Version: Airflow 3.3.2, image `apache/airflow:3.3.2-python3.12` (I1), metadata database Postgres 16
-as in the official compose. The image runs natively on Apple Silicon (F5). The exact memory use of
-the trimmed stack is measured when the compose file is written.
+as in the official compose. The image runs natively on Apple Silicon (F5). The trimmed stack uses
+about 0.9 GiB of Docker's 7.7 GiB (F39).
 
 ### 2. Getting our package into the image
 
@@ -384,8 +414,8 @@ Options:
    - Already gitignored (F15) and the pattern the official compose expects (F16).
    - Environment variables override the profile (F9), so a stray `DATABRICKS_*` variable
      silently replaces it; values are visible in `docker inspect`.
-2. **A separate profile file outside the repository**, mounted read-only into the Airflow
-   containers, with `DATABRICKS_CONFIG_FILE` pointing at it (recommended for Databricks).
+2. **A separate profile file outside the repository**, mounted read-only into the container that
+   runs tasks, with `DATABRICKS_CONFIG_FILE` pointing at it (recommended for Databricks).
    - Keeps the SDK's own mechanism and the existing settings contract (F9, F10).
    - Holds only the Airflow profiles, not the maintainer's U2M profile.
    - The file lives outside the repository, so nothing gitignored is relied on for Databricks
@@ -399,9 +429,15 @@ Options:
 Decision:
 
 - Databricks credentials: option 2. The Airflow profile file lives outside the repository with
-  file mode 600. No `DATABRICKS_*` variable is set in the containers.
+  file mode 600 and is mounted read-only into `airflow-scheduler` only: with LocalExecutor, tasks
+  run in the scheduler (F3), so the API server and the DAG processor never hold the credentials.
+  No `DATABRICKS_*` credential variable is set in any container; the scheduler gets only
+  `DATABRICKS_CONFIG_FILE`, the path of the mounted file (F38).
+- The OAuth secret lives 90 days (F36): the file is plaintext on a laptop, so a stolen copy should
+  stop working soon, and a secret unused for 90 days is deleted anyway (F13). It is renewed by
+  deleting the old secret and the file and writing a new one.
 - Non-secret settings (`ENERGY_LAKEHOUSE_ENVIRONMENT`, `ENERGY_LAKEHOUSE_DATABRICKS_PROFILE`): in
-  the compose file's `environment`.
+  the `environment` of `airflow-scheduler` in the compose file.
 - Airflow's own secrets (Fernet key, JWT secret, admin password, Postgres password): in the
   gitignored `.env`, used only for Compose interpolation. The defaults in the official compose
   (F16) are replaced. `.env.example` gains their names, without values, in the compose pull
@@ -540,8 +576,13 @@ broken tz database fails the build, not a run.
 - The entitlement rests on one observation that Databricks does not document (I7). If a later
   run fails with the entitlement `PermissionDenied` from F28, the next candidate is
   `workspace-access`, replacing `workspace-consume` so the identity never holds two.
-- Not verified: the trimmed stack's memory use; how the venv is called from a task (CLI
-  preferred); whether 3.3.2 needs the triggerer for anything but deferrable tasks.
+- Verified by the manual run: the trimmed stack's memory use (F39), and that the mode-600 profile
+  file mounted into `airflow-scheduler` alone is readable there with `AIRFLOW_UID` set to the host
+  uid and is enough for an upload to `dev_raw` (F38).
+- Not verified: that a task run by LocalExecutor, not a CLI started by hand in the container, sees
+  the scheduler's mount and environment; how the venv is called from a task (CLI preferred);
+  whether 3.3.2 needs the triggerer for anything but deferrable tasks. The first DAG pull request
+  checks the first two.
 
 ## Open questions
 
@@ -578,6 +619,8 @@ All checked 2026-11-05 unless noted.
   `grants`, CLI v1.23.0 (F25-F29)
 - Commands run on this machine: `docker info`, `docker run` on both Airflow images, Databricks CLI
   read-only calls (F4, F5, F8, F14, F24)
+- Manual run on this machine: `make airflow-build`, `make airflow-profile`, `make airflow-up`, the
+  ingestion CLI in `airflow-scheduler`, `docker stats`, `docker compose build` (F35-F39)
 - [tests/fixtures/README.md](../../tests/fixtures/README.md) and the PSE fixtures (F17, F18, F19),
   [ADR 0005](0005-imgw-current-hour-contract.md), [ADR 0006](0006-imgw-archive-versions.md) (F19,
   F20)

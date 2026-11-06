@@ -26,9 +26,11 @@ energy-lakehouse/
 │   │   └── ci.yml                    # pull requests and pushes to main: lint, types, tests, pre-commit hooks
 │   ├── ISSUE_TEMPLATE/task.md        # (planned)
 │   └── pull_request_template.md      # (planned)
-├── airflow/                          # (planned)
-│   ├── Dockerfile                    # apache/airflow image plus the energy_lakehouse package
-│   └── dags/
+├── airflow/
+│   ├── Dockerfile                    # apache/airflow image plus the package in a separate venv from uv.lock
+│   ├── check_timezone.py             # build step: Europe/Warsaw offsets on both 2026 DST days
+│   ├── create_databricks_profile.sh  # service principal secret into the profile file outside the repo
+│   └── dags/                         # (planned)
 │       ├── ingest_pse.py
 │       ├── ingest_imgw.py
 │       ├── transform.py
@@ -98,13 +100,14 @@ energy-lakehouse/
 │   ├── fixtures/                     # pse/, imgw/, README.md (source and fetch time of each file)
 │   ├── unit/                         # mirroring src/
 │   └── integration/                  # (planned) @pytest.mark.integration, run separately
-├── .env.example                      # names of the settings.py variables, no secrets
+├── .dockerignore                     # allowlist of what airflow/Dockerfile copies
+├── .env.example                      # settings.py variables and the names of the compose secrets, no values
 ├── .gitignore
 ├── .pre-commit-config.yaml
 ├── .python-version
 ├── .sqlfluff                         # (planned)
 ├── databricks.yml                    # (planned)
-├── docker-compose.yml                # (planned)
+├── docker-compose.yml                # local Airflow, LocalExecutor (ADR 0007)
 ├── Makefile
 ├── pyproject.toml
 ├── uv.lock                           # committed, for a reproducible environment
@@ -156,7 +159,8 @@ Defined in [infra/databricks/locals.tf](../infra/databricks/locals.tf) and
   - A run that finds a version with a complete run (one that has `_SUCCESS`) stores nothing, so a
     re-run without an IMGW change leaves the volume as it was.
 - `settings.py` reads `ENERGY_LAKEHOUSE_ENVIRONMENT` (`dev` or `prod`) and
-  `ENERGY_LAKEHOUSE_DATABRICKS_PROFILE` (a profile in `~/.databrickscfg`). Both are required; see
+  `ENERGY_LAKEHOUSE_DATABRICKS_PROFILE` (a profile in `~/.databrickscfg` on the host, or in the
+  file `DATABRICKS_CONFIG_FILE` points to inside the Airflow scheduler). Both are required; see
   `.env.example`.
 
 ### Directory boundaries
@@ -302,7 +306,9 @@ exception needs an ADR with its reasoning before the code is written.
 - Allowed Python libraries: `requests`, `tenacity`, `pydantic`, `pydantic-settings`, `pyspark`,
   `databricks-sdk`. Development: `pytest`, `pytest-cov`, `pytest-socket`, `ruff`, `mypy`,
   `pre-commit`, `types-requests` (type stubs that `mypy --strict` needs for `requests`). dbt:
-  `dbt-databricks`, `sqlfluff`. Airflow is installed only in the Docker image.
+  `dbt-databricks`, `sqlfluff`. Airflow is installed only in the Docker image, where the package
+  has its own virtual environment built from `uv.lock` and never shares Airflow's
+  ([ADR 0007](adr/0007-airflow-runtime.md)).
 - Azure SDK libraries, including Azure storage clients, are not allowed. Raw goes only to the
   Unity Catalog volume, and Azure holds only the Terraform state ([ADR 0003](adr/0003-storage.md)).
 - A new library requires an ADR that answers what problem it solves and why the existing
@@ -332,6 +338,15 @@ exception needs an ADR with its reasoning before the code is written.
   that account alone ([ADR 0004](adr/0004-terraform-state-and-ci.md)).
 - Terraform authenticates to Databricks with a CLI profile in `~/.databrickscfg`, outside the
   repository.
+- Airflow authenticates to Databricks as the service principal `energy-lakehouse-{env}-ingest`
+  with OAuth M2M ([ADR 0007](adr/0007-airflow-runtime.md)). `make airflow-profile` creates its
+  secret and writes it to `~/.config/energy-lakehouse/airflow.databrickscfg` (file mode 600,
+  directory mode 700, excluded from Time Machine), without printing it. Only `airflow-scheduler`
+  mounts the file, read-only; no `DATABRICKS_*` credential variable is set in any container.
+- Service principal secrets live 90 days. To renew, delete the old secret, remove the file and run
+  `make airflow-profile` again; the script never overwrites an existing file.
+- Airflow's own secrets (Fernet key, JWT secret, UI and Postgres passwords) live in the gitignored
+  `.env`, which Compose uses only for interpolation; none has a default in `docker-compose.yml`.
 - CI holds no cloud credentials, runs with a read-only `GITHUB_TOKEN` and does not persist checkout
   credentials.
 - If a secret leaks: revoke it first, then clean up the history.
@@ -408,6 +423,9 @@ Runs on every commit after `uv run pre-commit install`, and on all files in CI.
 - `make test`: pytest with the options from `pyproject.toml`.
 - `make tf-init`, `make tf-plan`, `make tf-apply`: the only way to plan and apply infrastructure,
   locally after `az login`. `tf-init` refuses to change the lock file.
+- `make airflow-build`, `make airflow-up`, `make airflow-down`: build, start and stop the local
+  Airflow; `airflow-down` keeps the metadata database volume. `make airflow-profile` writes the
+  Databricks profile file for the scheduler.
 
 ### [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 
