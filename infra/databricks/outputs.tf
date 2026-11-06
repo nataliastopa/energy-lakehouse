@@ -12,3 +12,8 @@ output "ingest_service_principal_application_ids" {
   description = "Application IDs (OAuth client_id) of the ingest service principals, keyed by environment."
   value       = { for env, sp in databricks_service_principal.ingest : env => sp.application_id }
 }
+
+output "transform_service_principal_application_ids" {
+  description = "Application IDs of the transform service principals, the bundle's run_as, keyed by environment."
+  value       = { for env, sp in databricks_service_principal.transform : env => sp.application_id }
+}

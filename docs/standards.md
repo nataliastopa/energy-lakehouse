@@ -61,7 +61,7 @@ energy-lakehouse/
 │   └── postmortems/                  # (planned)
 ├── infra/
 │   ├── bootstrap.sh                  # Terraform state storage in Azure; safe to re-run
-│   └── databricks/                   # schemas, raw volumes, ingest service principals and their grants:
+│   └── databricks/                   # schemas, raw volumes, ingest and transform service principals and their grants:
 │                                     # versions.tf, backend.tf, providers.tf, main.tf, variables.tf,
 │                                     # outputs.tf, locals.tf, .terraform.lock.hcl
 ├── resources/                        # (planned) bundle job definitions (YAML), ADR 0011

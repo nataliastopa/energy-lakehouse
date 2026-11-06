@@ -62,3 +62,51 @@ resource "databricks_grant" "ingest_volume" {
   principal  = databricks_service_principal.ingest[each.key].application_id
   privileges = ["READ_VOLUME", "WRITE_VOLUME"]
 }
+
+resource "databricks_service_principal" "transform" {
+  for_each = local.transform_environments
+
+  display_name = "energy-lakehouse-${each.key}-transform"
+  # The narrowest entitlement, as for the ingest principal (ADR 0007, F33); what it can touch is
+  # decided by the Unity Catalog grants below.
+  workspace_consume = true
+
+  # Recreating it gives it a new applicationId, which the bundle's run_as references (ADR 0011).
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "databricks_grant" "transform_catalog" {
+  for_each = local.transform_environments
+
+  catalog    = local.catalog
+  principal  = databricks_service_principal.transform[each.key].application_id
+  privileges = ["USE_CATALOG"]
+}
+
+resource "databricks_grant" "transform_raw_schema" {
+  for_each = local.transform_environments
+
+  schema     = databricks_schema.layer["${each.key}_raw"].id
+  principal  = databricks_service_principal.transform[each.key].application_id
+  privileges = ["USE_SCHEMA"]
+}
+
+# Read only: raw is append-only and written by the ingest principal alone.
+resource "databricks_grant" "transform_raw_volume" {
+  for_each = local.transform_environments
+
+  volume     = databricks_volume.landing[each.key].id
+  principal  = databricks_service_principal.transform[each.key].application_id
+  privileges = ["READ_VOLUME"]
+}
+
+# SELECT because MERGE reads the target table, and MODIFY requires it (ADR 0011, F7).
+resource "databricks_grant" "transform_layer_schema" {
+  for_each = local.transform_layer_schemas
+
+  schema     = databricks_schema.layer[each.key].id
+  principal  = databricks_service_principal.transform[each.value].application_id
+  privileges = ["USE_SCHEMA", "CREATE_TABLE", "SELECT", "MODIFY"]
+}
