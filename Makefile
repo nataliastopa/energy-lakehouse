@@ -1,4 +1,5 @@
-.PHONY: lint test tf-init tf-plan tf-apply airflow-build airflow-up airflow-down airflow-profile airflow-test
+.PHONY: lint test tf-init tf-plan tf-apply airflow-build airflow-up airflow-down airflow-profile airflow-test \
+	airflow-backfill-pse airflow-backfill-pse-dry-run check-backfill-range
 
 TF := terraform -chdir=infra/databricks
 
@@ -36,6 +37,22 @@ airflow-test:
 # Keeps the metadata database volume.
 airflow-down:
 	docker compose down
+
+# PSE backfill (ADR 0009). The CLI reads a bare date as 00:00 UTC, so TO is the day after the last
+# run date. Reruns failed runs and skips successful ones, so the same command resumes a backfill.
+PSE_BACKFILL = docker compose exec -T airflow-scheduler airflow backfill create --dag-id ingest_pse \
+	--from-date "$(FROM)" --to-date "$(TO)" --max-active-runs 1 --reprocess-behavior failed
+
+check-backfill-range:
+	@test -n "$(FROM)" -a -n "$(TO)" || { \
+		echo "FROM and TO are required: make $(MAKECMDGOALS) FROM=YYYY-MM-DD TO=YYYY-MM-DD" >&2; \
+		exit 1; }
+
+airflow-backfill-pse: check-backfill-range
+	$(PSE_BACKFILL)
+
+airflow-backfill-pse-dry-run: check-backfill-range
+	$(PSE_BACKFILL) --dry-run
 
 # Creates a service principal secret; needs az login. Refuses to overwrite an existing profile file.
 airflow-profile:

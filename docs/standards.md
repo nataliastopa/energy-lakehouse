@@ -386,7 +386,7 @@ Quotations below were checked on 2026-11-04.
 - **Free Edition accounts can be deleted when inactive**, so raw is not a permanent archive
   ([ADR 0003](adr/0003-storage.md)).
 - **Airflow runs only while the laptop is on.** Consequence: gaps in the data are filled by
-  backfill; the approach will be recorded in an ADR.
+  backfill ([ADR 0009](adr/0009-pse-backfill.md)).
 - **Azure for Students has a limited credit.** "Free (no credit card required) with a $100 credit,
   which can be used within 12 months on most Azure products." Consequence: Azure holds only the
   Terraform state (and later the API project, [ADR 0003](adr/0003-storage.md)); no VMs and no Azure
@@ -446,6 +446,10 @@ Runs on every commit after `uv run pre-commit install`, and on all files in CI.
   Databricks profile file for the scheduler. `make airflow-test` runs the DAG tests with unittest
   in the `airflow-dag-processor` image, which mounts no Databricks credentials; host pytest and CI
   do not collect them.
+- `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD`: an Airflow backfill of `ingest_pse`
+  in the running scheduler, one run at a time, rerunning failed runs; `TO` is the day after the
+  last run date ([ADR 0009](adr/0009-pse-backfill.md)). `make airflow-backfill-pse-dry-run` with
+  the same arguments only lists the runs.
 
 ### [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 
