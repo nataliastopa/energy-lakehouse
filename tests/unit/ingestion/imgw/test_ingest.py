@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
@@ -59,6 +60,8 @@ def test_contract_break_stores_nothing(http, session, files) -> None:
         ingest_current_hour(http, files, RawRun("dev", RUN_ID))
 
     assert files.calls == []
+    # The stored check needs the validated hour, so it must not run before validation.
+    assert files.listed == []
 
 
 def test_inconsistent_response_stores_nothing(http, session, files) -> None:
@@ -72,14 +75,45 @@ def test_inconsistent_response_stores_nothing(http, session, files) -> None:
     assert files.calls == []
 
 
-def test_runs_with_different_run_ids_do_not_collide(http, session, files) -> None:
+def test_hour_already_stored_stores_nothing(http, session, files, caplog) -> None:
     session.add(SYNOP_URL, BODY, BODY)
+    ingest_current_hour(http, files, RawRun("dev", RUN_ID))
+    stored = dict(files.files)
+    calls = list(files.calls)
 
-    first = ingest_current_hour(http, files, RawRun("dev", RUN_ID))
-    second = ingest_current_hour(http, files, RawRun("dev", OTHER_RUN_ID))
+    with caplog.at_level(logging.INFO):
+        paths = ingest_current_hour(http, files, RawRun("dev", OTHER_RUN_ID))
 
-    assert set(first).isdisjoint(second)
-    assert len(files.files) == 4
+    assert paths == ()
+    assert files.files == stored
+    assert files.calls == calls
+    assert "already stored" in caplog.text
+
+
+def test_hour_with_only_an_incomplete_run_is_stored_again(http, session, files) -> None:
+    # A run that failed after the page but before the marker; the page cannot be deleted.
+    files.files[f"{run_dir(OTHER_RUN_ID)}/page-1.json"] = BODY
+    session.add(SYNOP_URL, BODY)
+
+    paths = ingest_current_hour(http, files, RawRun("dev", RUN_ID))
+
+    expected_dir = run_dir(RUN_ID)
+    assert paths == (f"{expected_dir}/page-1.json", f"{expected_dir}/_SUCCESS")
+
+
+def test_complete_run_of_another_hour_does_not_skip_this_hour(http, session, files) -> None:
+    previous_dir = (
+        f"/Volumes/workspace/dev_raw/landing/imgw/synop/measured_at=2026-11-03T16/"
+        f"run_id={OTHER_RUN_ID}"
+    )
+    files.files[f"{previous_dir}/page-1.json"] = BODY
+    files.files[f"{previous_dir}/_SUCCESS"] = b""
+    session.add(SYNOP_URL, BODY)
+
+    paths = ingest_current_hour(http, files, RawRun("dev", RUN_ID))
+
+    expected_dir = run_dir(RUN_ID)
+    assert paths == (f"{expected_dir}/page-1.json", f"{expected_dir}/_SUCCESS")
 
 
 def test_measured_at_after_run_time_stores_nothing(http, session, files) -> None:
@@ -93,6 +127,7 @@ def test_measured_at_after_run_time_stores_nothing(http, session, files) -> None
     assert excinfo.value.measured_at_utc == FIXTURE_HOUR
     assert excinfo.value.now_utc == now
     assert files.calls == []
+    assert files.listed == []
 
 
 def test_measured_at_equal_to_run_time_is_stored(http, session, files) -> None:

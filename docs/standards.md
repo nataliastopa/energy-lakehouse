@@ -145,6 +145,9 @@ Defined in [infra/databricks/locals.tf](../infra/databricks/locals.tf) and
     ([ADR 0005](adr/0005-imgw-current-hour-contract.md)).
   - `run_id` is a new UUID for every run, so a re-run for the same partition writes a new
     directory next to the old one instead of replacing it.
+  - IMGW `synop` stores an hour at most once: a run whose validated hour already has a complete
+    run (one that has `_SUCCESS`) stores nothing and exits 0
+    ([ADR 0008](adr/0008-imgw-skip-stored-hour.md)). PSE partitions are always stored again.
   - Pages are uploaded only after every page has passed the data contract and the source's
     completeness or consistency check; a run that fails those checks stores nothing.
   - `_SUCCESS` marks a complete run. A run that fails during upload keeps the pages it already
