@@ -96,17 +96,17 @@ energy-lakehouse/
 │   │           ├── ingest.py         # fetch and validate one file, store it unless the version exists;
 │   │           │                     # a scheduled run over every expected month
 │   │           └── schedule.py       # monthly files expected at a run time, tolerated 404s (ADR 0007)
-│   └── spark/                        # (planned)
+│   └── spark/
 │       ├── schemas.py                # StructType for every table
-│       ├── bronze.py
-│       ├── quarantine.py
-│       ├── silver/                   # energy_price.py, grid_generation.py, weather.py
-│       └── jobs/                     # bronze_job.py, silver_job.py, the only place with Spark I/O;
-│                                     # run listing and driver-side unzip (ADR 0012)
+│       ├── bronze.py                 # (file_path, body) to bronze rows; key parsed from the path
+│       ├── quarantine.py             # (planned)
+│       ├── silver/                   # (planned) energy_price.py, grid_generation.py, weather.py
+│       └── jobs/                     # (planned) bronze_job.py, silver_job.py, the only place with
+│                                     # Spark I/O; run listing and driver-side unzip (ADR 0012)
 ├── tests/
-│   ├── conftest.py                   # (planned) Spark session, shared fixtures
+│   ├── conftest.py                   # local Spark session bound to 127.0.0.1 (ADR 0010)
 │   ├── fixtures/                     # pse/, imgw/, README.md (source and fetch time of each file)
-│   ├── unit/                         # mirroring src/
+│   ├── unit/                         # mirroring src/: ingestion/, spark/
 │   └── integration/                  # (planned) @pytest.mark.integration, run separately
 ├── .dockerignore                     # allowlist of what airflow/Dockerfile copies
 ├── .env.example                      # settings.py variables and the names of the compose secrets, no values

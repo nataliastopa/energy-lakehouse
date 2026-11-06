@@ -23,6 +23,7 @@ build-backend = "uv_build"
 dev = [
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
+    "pyspark==4.2.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-socket>=0.8.1",
@@ -45,6 +46,8 @@ select = [
 "tests/**" = ["S101", "ANN", "PLR2004", "ARG"]
 # unittest, not pytest: they run in the Airflow image, which has no pytest.
 "airflow/tests/**" = ["S101", "ANN", "PLR2004", "ARG", "PT027"]
+# The standards require `functions as F` and `types as T` in PySpark code.
+"src/energy_lakehouse/spark/**" = ["N812"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10

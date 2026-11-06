@@ -3,6 +3,12 @@
 
 TF := terraform -chdir=infra/databricks
 
+# Pins local Spark tests to JDK 17 (ADR 0010) on macOS; on Linux CI setup-java sets JAVA_HOME.
+JDK17_HOME := $(shell /usr/libexec/java_home -v 17 2>/dev/null)
+ifneq ($(JDK17_HOME),)
+export JAVA_HOME := $(JDK17_HOME)
+endif
+
 lint:
 	uv run ruff check .
 	uv run ruff format --check .
