@@ -25,9 +25,13 @@ DEFAULT_ARGS: dict[str, object] = {
 }
 
 
-def scheduled_command(command: str, data_interval_end: datetime) -> str:
+# Extended ISO 8601 in UTC, the run time every package CLI accepts (parse_iso_utc_datetime).
+def format_run_time(data_interval_end: datetime) -> str:
     if data_interval_end.tzinfo is None:
         msg = f"data_interval_end must be timezone-aware, got {data_interval_end!r}"
         raise ValueError(msg)
-    run_time = data_interval_end.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return f"{INGESTION_CLI} scheduled {command} {run_time}"
+    return data_interval_end.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def scheduled_command(command: str, data_interval_end: datetime) -> str:
+    return f"{INGESTION_CLI} scheduled {command} {format_run_time(data_interval_end)}"

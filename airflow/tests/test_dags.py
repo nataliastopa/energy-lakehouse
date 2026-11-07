@@ -1,6 +1,7 @@
 import logging
 import unittest
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -17,6 +18,7 @@ from airflow.timetables.base import TimeRestriction, Timetable
 DAGS_FOLDER = Path(settings.DAGS_FOLDER)
 BAG = BundleDagBag(dag_folder=DAGS_FOLDER, bundle_path=DAGS_FOLDER)
 CLI = "/opt/energy-lakehouse/venv/bin/python -m energy_lakehouse.ingestion"
+TRANSFORM_CLI = "/opt/energy-lakehouse/venv/bin/python -m energy_lakehouse.transform"
 WARSAW = ZoneInfo("Europe/Warsaw")
 
 
@@ -46,9 +48,9 @@ def render(dag_id: str, task_id: str, data_interval_end: datetime) -> str:
 
 
 class TestDagBag(unittest.TestCase):
-    def test_loads_three_dags_without_import_errors(self):
+    def test_loads_four_dags_without_import_errors(self):
         assert BAG.import_errors == {}
-        assert set(BAG.dag_ids) == {"ingest_pse", "ingest_imgw", "ingest_imgw_archive"}
+        assert set(BAG.dag_ids) == {"ingest_pse", "ingest_imgw", "ingest_imgw_archive", "transform"}
 
     def test_dag_id_equals_file_name(self):
         for dag_id, dag in BAG.dags.items():
@@ -72,10 +74,25 @@ class TestDagBag(unittest.TestCase):
         assert get_dag("ingest_pse").catchup is True
         assert get_dag("ingest_imgw").catchup is False
         assert get_dag("ingest_imgw_archive").catchup is False
-        for dag in BAG.dags.values():
+        assert get_dag("transform").catchup is False
+        for dag_id, dag in BAG.dags.items():
             assert dag.max_active_runs == 1
-            # None leaves it to [core] dags_are_paused_at_creation, which compose sets to true.
-            assert dag.is_paused_upon_creation is None
+            if dag_id == "transform":
+                # Paused even if the setting changes: dags/ is mounted live into the running stack.
+                assert dag.is_paused_upon_creation is True
+            else:
+                # None leaves it to [core] dags_are_paused_at_creation, which compose sets to true.
+                assert dag.is_paused_upon_creation is None
+
+    def test_transform_tasks_run_in_sequence(self):
+        dag = get_dag("transform")
+        order = ["rce_pln", "his_wlk_cal", "synop", "synop_archive"]
+        assert set(dag.task_ids) == set(order)
+        assert dag.get_task(order[0]).upstream_task_ids == set()
+        for upstream, downstream in pairwise(order):
+            assert dag.get_task(downstream).upstream_task_ids == {upstream}
+        for task in dag.tasks:
+            assert task.skip_on_exit_code == []
 
     def test_pse_starts_on_go_live_date_in_warsaw(self):
         dag = get_dag("ingest_pse")
@@ -89,6 +106,7 @@ class TestSchedules(unittest.TestCase):
             "ingest_pse": ("0 16 * * *", "Europe/Warsaw"),
             "ingest_imgw": ("*/15 * * * *", "UTC"),
             "ingest_imgw_archive": ("0 16 * * *", "Europe/Warsaw"),
+            "transform": ("30 16 * * *", "Europe/Warsaw"),
         }
         for dag_id, (cron, timezone) in expected.items():
             timetable = scheduler_timetable(dag_id)
@@ -107,6 +125,15 @@ class TestSchedules(unittest.TestCase):
         for dag_id in ("ingest_pse", "ingest_imgw_archive"):
             for earliest, expected in cases:
                 assert next_run_end(dag_id, earliest) == expected
+
+    def test_transform_runs_after_ingest_in_warsaw_across_dst(self):
+        cases = [
+            (datetime(2026, 3, 28, 16, tzinfo=UTC), datetime(2026, 3, 29, 14, 30, tzinfo=UTC)),
+            (datetime(2026, 10, 24, 15, tzinfo=UTC), datetime(2026, 10, 25, 15, 30, tzinfo=UTC)),
+            (datetime(2026, 11, 6, 15, 29, tzinfo=UTC), datetime(2026, 11, 6, 15, 30, tzinfo=UTC)),
+        ]
+        for earliest, expected in cases:
+            assert next_run_end("transform", earliest) == expected
 
     def test_imgw_runs_every_quarter_hour_in_utc_across_dst(self):
         earliest = datetime(2026, 10, 25, 0, 50, tzinfo=UTC)
@@ -144,13 +171,31 @@ class TestCommands(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "timezone-aware"):
             render("ingest_pse", "rce_pln", datetime(2026, 11, 6, 15))  # noqa: DTZ001
 
+    def test_transform_commands_get_data_interval_end_in_utc(self):
+        # 16:30 CET on the day the clocks go back, with a fraction that must be dropped.
+        end = datetime(2026, 10, 25, 16, 30, 0, 123456, tzinfo=WARSAW)
+        expected = {
+            "rce_pln": "pse rce-pln",
+            "his_wlk_cal": "pse his-wlk-cal",
+            "synop": "imgw synop",
+            "synop_archive": "imgw synop_archive",
+        }
+        for task_id, report in expected.items():
+            assert render("transform", task_id, end) == (
+                f"{TRANSFORM_CLI} scheduled {report} 2026-10-25T15:30:00Z"
+            )
+
+    def test_transform_rejects_naive_time(self):
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            render("transform", "synop", datetime(2026, 11, 6, 15, 30))  # noqa: DTZ001
+
     def test_imgw_takes_no_time_argument(self):
         assert get_dag("ingest_imgw").get_task("synop").python_callable() == f"{CLI} imgw"
 
 
 class TestDefaultArgs(unittest.TestCase):
     def test_daily_dags(self):
-        for dag_id in ("ingest_pse", "ingest_imgw_archive"):
+        for dag_id in ("ingest_pse", "ingest_imgw_archive", "transform"):
             for task in get_dag(dag_id).tasks:
                 assert task.retries == 3
                 assert task.retry_delay == timedelta(minutes=5)

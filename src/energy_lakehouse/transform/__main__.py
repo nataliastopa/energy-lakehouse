@@ -1,0 +1,85 @@
+import argparse
+import logging
+import sys
+from collections.abc import Sequence
+from datetime import date
+
+from energy_lakehouse.errors import EnergyLakehouseError
+from energy_lakehouse.settings import load_settings
+from energy_lakehouse.timeutils import parse_iso_date, parse_iso_utc_datetime
+from energy_lakehouse.transform.schedule import (
+    BronzeRequest,
+    build_manual_request,
+    build_scheduled_request,
+)
+from energy_lakehouse.transform.trigger import JobsClient, create_jobs_client, run_bronze
+
+SCHEDULED_COMMAND = "scheduled"
+MANUAL_COMMAND = "manual"
+
+
+def _parse_date(value: str) -> date:
+    try:
+        return parse_iso_date(value)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(str(err)) from err
+
+
+def _parse_run_time(value: str) -> str:
+    try:
+        parse_iso_utc_datetime(value)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(str(err)) from err
+    return value
+
+
+def parse_args(argv: Sequence[str] | None) -> BronzeRequest:
+    parser = argparse.ArgumentParser(
+        prog="python -m energy_lakehouse.transform",
+        description="Run the bronze Databricks job for one source report and wait for it.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    # Airflow passes data_interval_end and nothing else; the range is derived here (ADR 0013).
+    scheduled = commands.add_parser(
+        SCHEDULED_COMMAND, help="derive the date range from the run time of a scheduled run"
+    )
+    scheduled.add_argument("source")
+    scheduled.add_argument("report")
+    scheduled.add_argument(
+        "run_time", type=_parse_run_time, help="data_interval_end, e.g. 2026-11-06T15:30:00Z"
+    )
+    manual = commands.add_parser(MANUAL_COMMAND, help="explicit report and dates, for testing")
+    manual.add_argument("source")
+    manual.add_argument("report")
+    manual.add_argument("--from-date", type=_parse_date, help="YYYY-MM-DD, included")
+    manual.add_argument("--to-date", type=_parse_date, help="YYYY-MM-DD, included")
+    namespace = parser.parse_args(argv)
+    try:
+        if namespace.command == SCHEDULED_COMMAND:
+            return build_scheduled_request(
+                namespace.source, namespace.report, parse_iso_utc_datetime(namespace.run_time)
+            )
+        return build_manual_request(
+            namespace.source, namespace.report, namespace.from_date, namespace.to_date
+        )
+    except ValueError as err:
+        parser.error(str(err))
+
+
+def main(argv: Sequence[str] | None = None, *, jobs: JobsClient | None = None) -> int:
+    request = parse_args(argv)
+    logging.basicConfig(level=logging.INFO)
+    try:
+        settings = load_settings()
+        if jobs is None:
+            jobs = create_jobs_client(settings.databricks_profile)
+        run_bronze(jobs, settings.environment, request)
+    except EnergyLakehouseError as err:
+        # A caller reading stderr gets exactly one line.
+        sys.stderr.write(f"error: {' '.join(str(err).split())}\n")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -60,3 +60,7 @@ class ScheduledFilesFailedError(EnergyLakehouseError):
         details = "; ".join(f"{name}: {error}" for name, error in failures)
         super().__init__(f"{len(failures)} of {total} scheduled files failed: {details}")
         self.failures = failures
+
+
+class JobRunError(EnergyLakehouseError):
+    """A Databricks job could not be found, or its run ended without SUCCESS or timed out."""

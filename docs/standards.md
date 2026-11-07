@@ -35,7 +35,7 @@ energy-lakehouse/
 │   │   ├── ingest_pse.py             # rce_pln and his_wlk_cal, 16:00 Europe/Warsaw, catchup from go-live
 │   │   ├── ingest_imgw.py            # synop, every 15 minutes
 │   │   ├── ingest_imgw_archive.py    # archive, 16:00 Europe/Warsaw
-│   │   ├── transform.py              # (planned)
+│   │   ├── transform.py              # bronze-{env} per report in sequence, 16:30 Europe/Warsaw, paused at creation
 │   │   └── snapshot_reference.py     # (planned)
 │   └── tests/                        # DAG tests (unittest) run by make airflow-test inside the image
 ├── dbt/                              # (planned)
@@ -65,7 +65,8 @@ energy-lakehouse/
 │                                     # versions.tf, backend.tf, providers.tf, main.tf, variables.tf,
 │                                     # outputs.tf, locals.tf, .terraform.lock.hcl
 ├── resources/                        # bundle job definitions (YAML), ADR 0011
-│   └── bronze.yml                    # serverless wheel task bronze-{target}: raw runs of any report
+│   └── bronze.yml                    # serverless wheel task bronze-{target}: raw runs of any report;
+│                                     # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
 ├── src/energy_lakehouse/
 │   ├── __init__.py
 │   ├── settings.py                   # pydantic-settings: all environment configuration
@@ -98,6 +99,11 @@ energy-lakehouse/
 │   │           ├── ingest.py         # fetch and validate one file, store it unless the version exists;
 │   │           │                     # a scheduled run over every expected month
 │   │           └── schedule.py       # monthly files expected at a run time, tolerated 404s (ADR 0007)
+│   ├── transform/
+│   │   ├── __main__.py               # CLI: python -m energy_lakehouse.transform scheduled <source> <report> <run_time>
+│   │   │                             # | manual <source> <report> [--from-date --to-date]
+│   │   ├── schedule.py               # bronze date range of a scheduled run, 7-day lookback (ADR 0012)
+│   │   └── trigger.py                # run bronze-{env} by name with the Databricks SDK, wait, cancel on timeout
 │   └── spark/
 │       ├── schemas.py                # StructType for every table
 │       ├── bronze.py                 # (file_path, body) to bronze rows; key parsed from the path
@@ -111,7 +117,7 @@ energy-lakehouse/
 ├── tests/
 │   ├── conftest.py                   # local Spark session bound to 127.0.0.1 (ADR 0010)
 │   ├── fixtures/                     # pse/, imgw/, README.md (source and fetch time of each file)
-│   ├── unit/                         # mirroring src/: ingestion/, spark/
+│   ├── unit/                         # mirroring src/: ingestion/, spark/, transform/
 │   └── integration/                  # (planned) @pytest.mark.integration, run separately
 ├── .dockerignore                     # allowlist of what airflow/Dockerfile copies
 ├── .env.example                      # settings.py variables and the names of the compose secrets, no values
@@ -278,8 +284,9 @@ and all affected code together.
 
 - TaskFlow API (`@dag`, `@task`). The package lives in its own venv, not in Airflow's environment,
   so a DAG cannot import it ([ADR 0007](adr/0007-airflow-runtime.md)). Each task runs one command
-  of the package CLI (`python -m energy_lakehouse.ingestion ...`) with the venv's interpreter, and
-  fails when the command exits non-zero.
+  of the package CLI (`python -m energy_lakehouse.ingestion ...` or
+  `python -m energy_lakehouse.transform ...`) with the venv's interpreter, and fails when the
+  command exits non-zero.
 - A scheduled task passes `data_interval_end` as an extended ISO 8601 UTC string
   (`2026-11-06T15:00:00Z`) to a `scheduled` command and nothing else. Business dates, the
   archive files to request and which 404s are tolerated are derived from it in the package, never

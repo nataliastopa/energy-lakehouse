@@ -1,0 +1,102 @@
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+
+from energy_lakehouse.timeutils import WARSAW
+from energy_lakehouse.transform.schedule import (
+    BronzeRequest,
+    build_manual_request,
+    build_scheduled_request,
+)
+
+# 16:30 Europe/Warsaw, the transform schedule, on ordinary and DST days.
+WINTER = datetime(2026, 11, 6, 15, 30, tzinfo=UTC)
+FALL_BACK = datetime(2026, 10, 25, 15, 30, tzinfo=UTC)
+SPRING_FORWARD = datetime(2026, 3, 29, 14, 30, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("run_time", "report", "from_date", "to_date"),
+    [
+        (WINTER, "rce-pln", date(2026, 10, 31), date(2026, 11, 7)),
+        (WINTER, "his-wlk-cal", date(2026, 10, 29), date(2026, 11, 5)),
+        (FALL_BACK, "rce-pln", date(2026, 10, 19), date(2026, 10, 26)),
+        (FALL_BACK, "his-wlk-cal", date(2026, 10, 17), date(2026, 10, 24)),
+        (SPRING_FORWARD, "rce-pln", date(2026, 3, 23), date(2026, 3, 30)),
+        (SPRING_FORWARD, "his-wlk-cal", date(2026, 3, 21), date(2026, 3, 28)),
+    ],
+)
+def test_pse_ends_at_business_date_of_the_ingest_run(run_time, report, from_date, to_date) -> None:
+    assert build_scheduled_request("pse", report, run_time) == BronzeRequest(
+        "pse", report, from_date, to_date
+    )
+
+
+def test_lookback_covers_eight_dates_both_ends_included() -> None:
+    request = build_scheduled_request("pse", "rce-pln", WINTER)
+    assert request.from_date is not None
+    assert request.to_date is not None
+    assert request.to_date - request.from_date == timedelta(days=7)
+
+
+def test_pse_range_crosses_the_year() -> None:
+    run_time = datetime(2027, 1, 1, 15, 30, tzinfo=UTC)
+    assert build_scheduled_request("pse", "rce-pln", run_time) == BronzeRequest(
+        "pse", "rce-pln", date(2026, 12, 26), date(2027, 1, 2)
+    )
+
+
+def test_synop_ends_at_the_utc_date_of_the_run() -> None:
+    assert build_scheduled_request("imgw", "synop", WINTER) == BronzeRequest(
+        "imgw", "synop", date(2026, 10, 30), date(2026, 11, 6)
+    )
+
+
+def test_synop_uses_the_utc_date_not_the_warsaw_date() -> None:
+    # 00:30 in Warsaw on 2026-11-07 is still 2026-11-06 in UTC; IMGW hours are UTC (ADR 0005).
+    run_time = datetime(2026, 11, 7, 0, 30, tzinfo=WARSAW)
+    assert build_scheduled_request("imgw", "synop", run_time).to_date == date(2026, 11, 6)
+
+
+def test_archive_takes_no_dates() -> None:
+    assert build_scheduled_request("imgw", "synop_archive", WINTER) == BronzeRequest(
+        "imgw", "synop_archive", None, None
+    )
+
+
+@pytest.mark.parametrize(("source", "report"), [("pse", "rce-pln"), ("imgw", "synop")])
+def test_scheduled_rejects_naive_run_time(source, report) -> None:
+    with pytest.raises(ValueError, match="timezone-aware"):
+        build_scheduled_request(source, report, datetime(2026, 11, 6, 15, 30))  # noqa: DTZ001
+
+
+def test_scheduled_rejects_unknown_report() -> None:
+    with pytest.raises(ValueError, match="unknown source/report pse/synop"):
+        build_scheduled_request("pse", "synop", WINTER)
+
+
+def test_manual_dated_report() -> None:
+    assert build_manual_request(
+        "imgw", "synop", date(2026, 11, 1), date(2026, 11, 1)
+    ) == BronzeRequest("imgw", "synop", date(2026, 11, 1), date(2026, 11, 1))
+
+
+def test_manual_archive_without_dates() -> None:
+    assert build_manual_request("imgw", "synop_archive", None, None) == BronzeRequest(
+        "imgw", "synop_archive", None, None
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "report", "from_date", "to_date", "message"),
+    [
+        ("pse", "rce-pln", None, date(2026, 11, 1), "requires --from-date and --to-date"),
+        ("pse", "rce-pln", date(2026, 11, 1), None, "requires --from-date and --to-date"),
+        ("pse", "rce-pln", date(2026, 11, 2), date(2026, 11, 1), "is after --to-date"),
+        ("imgw", "synop_archive", date(2026, 11, 1), None, "takes no --from-date or --to-date"),
+        ("imgw", "archive", None, None, "unknown source/report imgw/archive"),
+    ],
+)
+def test_manual_rejects_invalid_requests(source, report, from_date, to_date, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        build_manual_request(source, report, from_date, to_date)

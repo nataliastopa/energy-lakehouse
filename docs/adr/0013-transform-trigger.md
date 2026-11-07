@@ -1,0 +1,120 @@
+# 0013. Triggering bronze from Airflow
+
+## Status
+
+Accepted
+
+## Date
+
+2026-11-07
+
+## Context
+
+Issue #61. The bronze job `bronze-{target}` (ADR 0011, ADR 0012) is deployed but nothing runs it
+on a schedule. ADR 0011 planned a `transform` DAG that triggers the jobs through the package CLI
+and left the wiring to a separate decision. Airflow already holds one Databricks identity, the
+ingest service principal `energy-lakehouse-{env}-ingest`, mounted only into `airflow-scheduler`
+(ADR 0007, decision 4).
+
+### Facts
+
+`databricks-sdk` 0.161.0, the version in `uv.lock`, read in the installed source
+(`databricks/sdk/service/jobs.py`, `mixins/jobs.py`, `service/_internal.py`, `errors/sdk.py`):
+
+- F1. `JobsExt.list(*, expand_tasks=None, limit=None, name=None, offset=None, page_token=None)
+  -> Iterator[BaseJob]`; `name` is "A filter on the list based on the exact (case insensitive) job
+  name."
+- F2. `JobsAPI.run_now(job_id: int, *, job_parameters: Optional[Dict[str, str]] = None, ...)
+  -> Wait[Run]` posts to `/api/2.2/jobs/run-now`; the returned `Wait` binds `run_id` from the
+  response.
+- F3. `Wait.result(timeout=timedelta(minutes=20), callback=None)` calls
+  `wait_get_run_job_terminated_or_skipped`, which returns the `Run` once `life_cycle_state` is
+  `TERMINATED` or `SKIPPED`, whatever its `result_state`; raises `OperationFailed` on
+  `INTERNAL_ERROR`; and raises the built-in `TimeoutError` when the deadline passes.
+  `OperationTimeout` subclasses `TimeoutError`.
+- F4. `JobsAPI.cancel_run(run_id: int) -> Wait[Run]`: "The run is canceled asynchronously".
+- F5. `RunResultState` includes `SUCCESS`, `FAILED`, `CANCELED`, `SUCCESS_WITH_FAILURES`,
+  `MAXIMUM_CONCURRENT_RUNS_REACHED`, `TIMEDOUT` and others.
+- F6. `execution_timeout` in `airflow/dags/ingestion_defaults.py` is 20 minutes.
+- F7. `databricks bundle validate -t dev -o json` (CLI v1.23.0, 2026-11-07) with a job-level
+  `permissions` entry gives the `bronze-dev` job: `CAN_MANAGE_RUN` for the ingest principal,
+  `IS_OWNER` for the deploying user and `CAN_VIEW` for the transform principal. The job-level
+  entry is merged with the target-level `permissions`, not replacing them.
+
+## Decision
+
+### 1. A package CLI triggers the job and waits
+
+`python -m energy_lakehouse.transform` runs in the package venv like the ingestion CLI (ADR 0007,
+decision 2):
+
+- `scheduled <source> <report> <run_time>`: Airflow passes `data_interval_end` and nothing else.
+  The package derives the range: for PSE, the business date of the ingest run of the same Warsaw
+  day (`ingestion/pse/schedule.py`) as the end; for `imgw/synop`, the UTC date of the run time;
+  the start is 7 days before the end, both included (ADR 0012, amendment "lookback").
+  `imgw/synop_archive` gets no dates.
+- `manual <source> <report> [--from-date --to-date]`: explicit dates, for testing and wide ranges.
+
+The CLI finds the job by exact name `bronze-{environment}` (F1) and fails unless exactly one job
+matches, starts it with `run_now` and its four job parameters (F2), and waits.
+
+- Success only when `result_state` is `SUCCESS`: the waiter returns normally for failed and
+  skipped runs too (F3).
+- The wait timeout is 15 minutes. `execution_timeout` is 20 minutes (F6); the remaining 5 leave
+  time for `cancel_run` (F4) before Airflow kills the task, so a retry never races an orphaned
+  run. The CLI then exits non-zero.
+- `OperationFailed` (F3) exits non-zero without a cancel: the run has already ended.
+- Each outcome is logged with `run_id`, `source`, `report` and `partition` (the date range).
+- Errors from the Databricks API itself (permission, not found) propagate unchanged, so the exact
+  message reaches the task log.
+
+### 2. Identity and permission
+
+The CLI uses the ingest service principal's profile already mounted into the scheduler. The bundle
+grants it `CAN_MANAGE_RUN` on the bronze job (`resources/bronze.yml`, `permissions`). This is an
+exception to "grants only in Terraform" (ADR 0011): the job exists only in the bundle, so its ACL
+belongs next to it. Unity Catalog grants and service principals stay in Terraform. The ingest
+principal gains no data access: the run still executes as the transform principal (`run_as`).
+
+### 3. DAG
+
+`airflow/dags/transform.py`: TaskFlow, `CronTriggerTimetable("30 16 * * *",
+timezone="Europe/Warsaw")` (ADR 0007, decision 5), 30 minutes after `ingest_pse` and
+`ingest_imgw_archive`; `catchup=False`; `max_active_runs=1`; the shared `DEFAULT_ARGS`; four
+sequential tasks `rce_pln`, `his_wlk_cal`, `synop`, `synop_archive`, each one CLI command.
+`is_paused_upon_creation=True`, because `dags/` is mounted live into the running stack and the
+image needs a rebuild before the venv has the new module.
+
+### Alternatives rejected
+
+- `apache-airflow-providers-databricks` (`DatabricksRunNowOperator`): a new dependency in the
+  image (ADR 0007, F5: not installed), and credentials in an Airflow connection, which ADR 0007
+  decision 4 rejects. The SDK is already a dependency.
+- A schedule on the job in Databricks: the job would run whether or not ingestion ran, could not
+  derive the range from Airflow's data interval, and its runs would be invisible to Airflow.
+- The job ACL in Terraform (`databricks_permissions`): the job is created by the bundle, so
+  Terraform would need its ID from another tool's state, and two tools would manage the same
+  job's permissions.
+
+## Consequences
+
+- The ingest service principal can start, cancel and view runs of `bronze-{env}`, nothing more on
+  the job; it still has only `workspace-consume` (ADR 0007). `workspace-consume` plus
+  `CAN_MANAGE_RUN` is enough for `run_now` and `get_run` (amendment 2026-11-07, A1).
+- A bronze run longer than 15 minutes is cancelled and retried by Airflow; the insert-only MERGE
+  (ADR 0012) makes the retry safe.
+- A new task in `transform` needs a rebuild of the Airflow image (`make airflow-build`) before the
+  DAG is unpaused.
+
+## Amendments
+
+### 2026-11-07: dev results
+
+- A1. Manual trigger in `airflow-scheduler` (`manual imgw synop`, 2026-11-06..2026-11-07):
+  `bronze-dev` run <id> ended `SUCCESS`, exit code 0, as
+  `energy-lakehouse-dev-ingest`. `workspace-consume` plus `CAN_MANAGE_RUN` is enough for
+  `run_now` and `get_run`.
+- A2. Scheduled run `scheduled__2026-11-07T15:30:00+00:00`: success, 4 tasks, started 15:33:07
+  UTC, ended 15:36:58 UTC, about 4 minutes, well under the 15-minute wait.
+- A3. `make airflow-test`: 19 tests OK in the running Airflow 3.3.2. `airflow dags
+  list-import-errors`: "no data found".

@@ -8,6 +8,8 @@ include:
 variables:
   transform_service_principal:
     description: Application ID of the transform service principal, the jobs' run_as.
+  ingest_service_principal:
+    description: Application ID of the ingest service principal, which Airflow triggers jobs as.
 
 # The wheel task needs only the wheel, which deploys under artifact_path, not through sync.
 # Patterns follow .gitignore syntax and filter the files under sync.paths (default: the root).
@@ -29,6 +31,8 @@ targets:
     variables:
       # Terraform output transform_service_principal_application_ids["dev"] (infra/databricks).
       transform_service_principal: "<id>"
+      # energy-lakehouse-dev-ingest (ADR 0007, F25).
+      ingest_service_principal: "<id>"
     run_as:
       service_principal_name: ${var.transform_service_principal}
     permissions:

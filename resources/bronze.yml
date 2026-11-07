@@ -2,6 +2,11 @@ resources:
   jobs:
     bronze:
       name: bronze-${bundle.target}
+      # Airflow starts and watches runs as the ingest principal. An exception to grants only in
+      # Terraform: the job exists only in the bundle (ADR 0013).
+      permissions:
+        - level: CAN_MANAGE_RUN
+          service_principal_name: ${var.ingest_service_principal}
       # An empty parameter means "not given"; parse_args checks which ones each source/report needs.
       parameters:
         - name: source

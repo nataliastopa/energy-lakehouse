@@ -1,0 +1,119 @@
+import logging
+from datetime import date, timedelta
+
+import pytest
+from databricks.sdk.errors import OperationFailed, OperationTimeout
+from databricks.sdk.service.jobs import BaseJob, RunResultState
+
+from energy_lakehouse.errors import JobRunError
+from energy_lakehouse.transform.schedule import BronzeRequest
+from energy_lakehouse.transform.trigger import WAIT_TIMEOUT, run_bronze
+
+PSE = BronzeRequest("pse", "rce-pln", date(2026, 10, 31), date(2026, 11, 7))
+ARCHIVE = BronzeRequest("imgw", "synop_archive", None, None)
+IDENTITY = "run_id=7001 source=pse report=rce-pln partition=2026-10-31..2026-11-07"
+
+
+def test_success_starts_the_job_by_name_with_its_parameters(jobs, caplog) -> None:
+    caplog.set_level(logging.INFO)
+
+    assert run_bronze(jobs, "dev", PSE) == 7001
+
+    assert jobs.listed_names == ["bronze-dev"]
+    assert jobs.started == [
+        (
+            42,
+            {
+                "source": "pse",
+                "report": "rce-pln",
+                "from_date": "2026-10-31",
+                "to_date": "2026-11-07",
+            },
+        )
+    ]
+    assert jobs.waiters[0].timeouts == [WAIT_TIMEOUT]
+    assert jobs.cancelled == []
+    assert f"bronze-dev succeeded: {IDENTITY}" in caplog.messages
+
+
+def test_undated_report_passes_empty_dates(jobs) -> None:
+    run_bronze(jobs, "prod", ARCHIVE)
+
+    assert jobs.listed_names == ["bronze-prod"]
+    assert jobs.started[0][1] == {
+        "source": "imgw",
+        "report": "synop_archive",
+        "from_date": "",
+        "to_date": "",
+    }
+
+
+def test_wait_ends_before_the_airflow_execution_timeout() -> None:
+    # execution_timeout in airflow/dags/ingestion_defaults.py; cancel_run needs the rest.
+    assert timedelta(minutes=20) > WAIT_TIMEOUT
+
+
+@pytest.mark.parametrize(
+    "result_state",
+    [
+        RunResultState.FAILED,
+        RunResultState.CANCELED,
+        RunResultState.SUCCESS_WITH_FAILURES,
+        RunResultState.MAXIMUM_CONCURRENT_RUNS_REACHED,
+        None,
+    ],
+)
+def test_any_result_but_success_fails(build_run, jobs, caplog, result_state) -> None:
+    # The SDK waiter returns normally on TERMINATED and SKIPPED, whatever the result.
+    jobs.outcome = build_run(result_state, "Task bronze failed")
+
+    with pytest.raises(JobRunError, match="Task bronze failed"):
+        run_bronze(jobs, "dev", PSE)
+
+    assert jobs.cancelled == []
+    assert any(m.startswith(f"bronze-dev did not succeed: {IDENTITY}") for m in caplog.messages)
+
+
+def test_run_without_state_fails(build_run, jobs) -> None:
+    run = build_run(RunResultState.SUCCESS)
+    run.state = None
+    jobs.outcome = run
+
+    with pytest.raises(JobRunError, match="result None"):
+        run_bronze(jobs, "dev", PSE)
+
+
+@pytest.mark.parametrize(
+    "error", [TimeoutError("timed out after 0:15:00"), OperationTimeout("timed out")]
+)
+def test_timeout_cancels_the_run_and_fails(jobs, caplog, error) -> None:
+    jobs.outcome = error
+
+    with pytest.raises(JobRunError, match="not finished after 0:15:00"):
+        run_bronze(jobs, "dev", PSE)
+
+    assert jobs.cancelled == [7001]
+    assert f"bronze-dev not finished after 0:15:00, cancelling: {IDENTITY}" in caplog.messages
+
+
+def test_internal_error_fails_without_cancel(jobs, caplog) -> None:
+    jobs.outcome = OperationFailed("failed to reach TERMINATED or SKIPPED, got INTERNAL_ERROR")
+
+    with pytest.raises(JobRunError, match="INTERNAL_ERROR"):
+        run_bronze(jobs, "dev", PSE)
+
+    assert jobs.cancelled == []
+    assert any(m.startswith(f"bronze-dev failed: {IDENTITY}") for m in caplog.messages)
+
+
+@pytest.mark.parametrize(
+    ("found", "count"),
+    [([], 0), ([BaseJob(job_id=1), BaseJob(job_id=2)], 2), ([BaseJob(job_id=None)], 1)],
+)
+def test_job_must_be_found_exactly_once(jobs, found, count) -> None:
+    jobs.jobs = found
+
+    with pytest.raises(JobRunError, match=f"expected one job named bronze-dev, found {count}"):
+        run_bronze(jobs, "dev", PSE)
+
+    assert jobs.started == []
