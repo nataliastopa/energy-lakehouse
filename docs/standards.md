@@ -65,8 +65,9 @@ energy-lakehouse/
 │                                     # versions.tf, backend.tf, providers.tf, main.tf, variables.tf,
 │                                     # outputs.tf, locals.tf, .terraform.lock.hcl
 ├── resources/                        # bundle job definitions (YAML), ADR 0011
-│   └── bronze.yml                    # serverless wheel task bronze-{target}: raw runs of any report;
-│                                     # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
+│   ├── bronze.yml                    # serverless wheel task bronze-{target}: raw runs of any report;
+│   │                                 # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
+│   └── silver.yml                    # serverless wheel task silver-{target}: rce-pln business dates
 ├── src/energy_lakehouse/
 │   ├── __init__.py
 │   ├── settings.py                   # pydantic-settings: all environment configuration
@@ -105,15 +106,18 @@ energy-lakehouse/
 │   │   ├── schedule.py               # bronze date range of a scheduled run, 7-day lookback (ADR 0012)
 │   │   └── trigger.py                # run bronze-{env} by name with the Databricks SDK, wait, cancel on timeout
 │   └── spark/
-│       ├── schemas.py                # StructType for every table
+│       ├── schemas.py                # StructType for every table and parsed source page
 │       ├── bronze.py                 # (file_path, body) to bronze rows; key parsed from the path
 │       ├── quarantine.py             # (planned)
-│       ├── silver/                   # (planned) energy_price.py, grid_generation.py, weather.py
+│       ├── silver/
+│       │   ├── energy_price.py       # rce-pln pages: latest run per date, completeness (ADR 0014)
+│       │   ├── grid_generation.py    # (planned)
+│       │   └── weather.py            # (planned)
 │       └── jobs/                     # the only place with Spark I/O (ADR 0012)
 │           ├── raw_runs.py           # complete runs: PSE dates, synop UTC days, archive versions
 │           ├── archive_zip.py        # archive run: CSV members decoded from cp1250 on the driver
 │           ├── bronze_job.py         # CLI: raw runs into {env}_bronze, MERGE insert only
-│           └── silver_job.py         # (planned)
+│           └── silver_job.py         # CLI: bronze rce-pln into {env}_silver energy_price, MERGE
 ├── tests/
 │   ├── conftest.py                   # local Spark session bound to 127.0.0.1 (ADR 0010)
 │   ├── fixtures/                     # pse/, imgw/, README.md (source and fetch time of each file)

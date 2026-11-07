@@ -25,3 +25,54 @@ RAW_FILE_SCHEMA = T.StructType(
         T.StructField("body", T.StringType(), nullable=False),
     ]
 )
+
+# Used rce-pln fields only; from_json ignores the others (ADR 0014). Timestamps stay strings so
+# they are parsed with an explicit UTC offset. Scale 5 matches what PSE sends (ADR 0014).
+PRICE_TYPE = T.DecimalType(12, 5)
+RCE_PLN_PAGE_SCHEMA = T.StructType(
+    [
+        T.StructField(
+            "value",
+            T.ArrayType(
+                T.StructType(
+                    [
+                        T.StructField("rce_pln", PRICE_TYPE),
+                        T.StructField("dtime_utc", T.StringType()),
+                        T.StructField("business_date", T.StringType()),
+                        T.StructField("publication_ts_utc", T.StringType()),
+                    ]
+                )
+            ),
+        )
+    ]
+)
+
+# ADR 0014. Key: period_start_utc.
+ENERGY_PRICE_SCHEMA = T.StructType(
+    [
+        T.StructField("period_start_utc", T.TimestampType(), nullable=False),
+        T.StructField("period_end_utc", T.TimestampType(), nullable=False),
+        T.StructField("business_date", T.DateType(), nullable=False),
+        T.StructField("price_pln_per_mwh", PRICE_TYPE, nullable=False),
+        T.StructField("publication_ts_utc", T.TimestampType(), nullable=False),
+        T.StructField("source_run_id", T.StringType(), nullable=False),
+        T.StructField("bronze_ingested_at_utc", T.TimestampType(), nullable=False),
+    ]
+)
+
+ENERGY_PRICE_KEY = ("period_start_utc",)
+
+# One row per business date whose selected run is incomplete (ADR 0014).
+ENERGY_PRICE_QUARANTINE_SCHEMA = T.StructType(
+    [
+        T.StructField("business_date", T.DateType(), nullable=False),
+        T.StructField("source_run_id", T.StringType(), nullable=False),
+        T.StructField("bronze_ingested_at_utc", T.TimestampType(), nullable=False),
+        T.StructField("expected_periods", T.IntegerType(), nullable=False),
+        T.StructField("found_periods", T.IntegerType(), nullable=False),
+        T.StructField("distinct_periods", T.IntegerType(), nullable=False),
+        T.StructField("reason", T.StringType(), nullable=False),
+    ]
+)
+
+ENERGY_PRICE_QUARANTINE_KEY = ("business_date", "source_run_id")

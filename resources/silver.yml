@@ -1,0 +1,29 @@
+resources:
+  jobs:
+    silver:
+      name: silver-${bundle.target}
+      # Business dates, both ends included; parse_args rejects an empty value.
+      parameters:
+        - name: from_date
+          default: ""
+        - name: to_date
+          default: ""
+      tasks:
+        - task_key: silver
+          environment_key: default
+          python_wheel_task:
+            package_name: energy_lakehouse
+            entry_point: silver-job
+            parameters:
+              - --environment
+              - ${bundle.target}
+              - --from-date
+              - "{{job.parameters.from_date}}"
+              - --to-date
+              - "{{job.parameters.to_date}}"
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "6"
+            dependencies:
+              - ../dist/*.whl

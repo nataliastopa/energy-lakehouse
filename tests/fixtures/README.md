@@ -26,14 +26,20 @@ All requests were plain `GET` without headers or authentication, all returned HT
 | `pse/his-wlk-cal_2026-10-25.json` | 50763 | 100 | 2026-11-03T17:46:16Z | `https://api.raporty.pse.pl/api/his-wlk-cal?$filter=business_date%20eq%20'2026-10-25'` |
 | `pse/rce-pln_2026-10-14_2026-10-15_page1.json` | 26195 | 100 | 2026-11-04T13:33:58Z | `https://api.raporty.pse.pl/api/rce-pln?$filter=business_date%20ge%20'2026-10-14'%20and%20business_date%20le%20'2026-10-15'` |
 | `pse/rce-pln_2026-10-14_2026-10-15_page2.json` | 23867 | 92 | 2026-11-04T13:34:08Z | the `nextLink` of page 1, verbatim (see Response envelope and paging) |
+| `pse/rce-pln_2024-09-15.json` | 25131 | 96 | 2026-11-07T16:55:27Z | `https://api.raporty.pse.pl/api/rce-pln?$filter=business_date%20eq%20'2024-09-15'` |
 
 The two `_page` files are one paged range response, fetched about 10 s apart. The 2026-11-04
 responses also carried `x-ms-correlation-id`, `x-azure-ref` and `x-cache: CONFIG_NOCACHE` headers
 (not saved).
 
+`rce-pln_2024-09-15.json` was fetched with the ingestion client (`fetch_business_date`, which also
+ran the data contract and the completeness check) and its page body written unchanged.
+
 Why these days:
 
 - 2026-10-15: normal day (96 rows).
+- 2024-09-15: normal day (96 rows) from the period when `publication_ts_utc` had 6 fraction
+  digits (see `rce-pln` fields).
 - 2026-10-25: autumn DST change, 25-hour day (100 rows).
 - 2026-03-29: spring DST change, 23-hour day (92 rows).
 - 2026-04-05 (Easter Sunday): negative RCE day. 43 of 96 periods are negative, between local
@@ -94,6 +100,10 @@ The same in all four files; no nulls observed.
 - `rce_pln` is serialised with 5 decimal places and can be negative.
 - `publication_ts` has a single value per file, and it falls on the day before `business_date`
   (for example `2026-10-14 13:43:14.140` for 2026-10-15).
+- In `rce-pln_2024-09-15.json`, `publication_ts_utc` has 6 fraction digits
+  (`"2024-09-14 12:03:15.483000"`) while `publication_ts` has 3 (`"2024-09-14 14:03:15.483"`).
+  `dtime_utc` has no fraction, as in the 2026 files. The field order and the other formats are
+  the same as in the 2026 files; the minimum `rce_pln` is `-1.77000`.
 
 ### `his-wlk-cal` fields
 
@@ -138,7 +148,8 @@ Row and period layout are identical to `rce-pln` for the same day.
 ### Timestamps and periods
 
 - No timestamp string contains a timezone offset or `Z`. Formats are `YYYY-MM-DD HH:MM:SS` (`dtime`,
-  `dtime_utc`) and `YYYY-MM-DD HH:MM:SS.fff` (`publication_ts`, `publication_ts_utc`).
+  `dtime_utc`) and `YYYY-MM-DD HH:MM:SS.fff` (`publication_ts`, `publication_ts_utc`), except
+  `publication_ts_utc` in `rce-pln_2024-09-15.json`, which is `YYYY-MM-DD HH:MM:SS.ffffff`.
 - `dtime` and `dtime_utc` mark the end of the period: the first row of a day has `dtime`
   `... 00:15:00` and `period` `"00:00 - 00:15"`.
 - The last period of every day is labelled `"23:45 - 24:00"` and its `dtime` is `00:00:00` of the
