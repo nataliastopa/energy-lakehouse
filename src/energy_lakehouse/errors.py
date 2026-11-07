@@ -37,6 +37,10 @@ class RawFileExistsError(EnergyLakehouseError):
         self.path = path
 
 
+class RawLayoutError(EnergyLakehouseError):
+    """A complete raw run does not hold what the raw layout promises, so bronze cannot load it."""
+
+
 class SourceFutureTimeError(EnergyLakehouseError):
     """A source timestamp is later than the run time, which disproves its assumed timezone."""
 

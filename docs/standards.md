@@ -65,7 +65,7 @@ energy-lakehouse/
 │                                     # versions.tf, backend.tf, providers.tf, main.tf, variables.tf,
 │                                     # outputs.tf, locals.tf, .terraform.lock.hcl
 ├── resources/                        # bundle job definitions (YAML), ADR 0011
-│   └── bronze_pse.yml                # serverless wheel task: PSE raw runs into bronze
+│   └── bronze.yml                    # serverless wheel task bronze-{target}: raw runs of any report
 ├── src/energy_lakehouse/
 │   ├── __init__.py
 │   ├── settings.py                   # pydantic-settings: all environment configuration
@@ -104,7 +104,8 @@ energy-lakehouse/
 │       ├── quarantine.py             # (planned)
 │       ├── silver/                   # (planned) energy_price.py, grid_generation.py, weather.py
 │       └── jobs/                     # the only place with Spark I/O (ADR 0012)
-│           ├── raw_runs.py           # page files of complete runs in a business_date range
+│           ├── raw_runs.py           # complete runs: PSE dates, synop UTC days, archive versions
+│           ├── archive_zip.py        # archive run: CSV members decoded from cp1250 on the driver
 │           ├── bronze_job.py         # CLI: raw runs into {env}_bronze, MERGE insert only
 │           └── silver_job.py         # (planned)
 ├── tests/

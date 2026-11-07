@@ -121,3 +121,30 @@ several complete runs of the same partition all belong to silver.
 - Scheduled runs list business dates from 7 days before the data interval to its end. A catchup
   after a week offline writes partitions at most a week back, so 7 days covers them; a longer gap
   is loaded by the same job with a wide range (manual mode). Issue #57.
+
+### 2026-11-07: IMGW synop and archive, one bronze job
+
+Decisions (issue #59):
+
+- One job `bronze-{target}` (`resources/bronze.yml`) with the parameters `source`, `report`,
+  `from_date` and `to_date` replaces `bronze-pse-{target}`. An empty parameter means "not given".
+  The valid pairs are `pse/rce-pln`, `pse/his-wlk-cal`, `imgw/synop` and `imgw/synop_archive`.
+- `imgw/synop` needs both dates. They are UTC days, both ends included, and cover every
+  `measured_at=` hour in them. The pages are read like PSE pages (text reader, `wholetext`).
+- `imgw/synop_archive` takes no dates. Every `file=/last_modified=/sha256=/run_id=` directory with
+  `_SUCCESS` is loaded, and a rerun adds nothing because of the insert-only MERGE.
+- The archive is unzipped on the driver (`spark/jobs/archive_zip.py`) and each CSV member decoded
+  from `cp1250` to a string. One row per member, `file_name` the member name. A member that does
+  not end in `.csv`, or a zip without members, fails the run with `RawLayoutError`.
+- One `createDataFrame` and one MERGE per archive run directory, so the driver holds one version
+  at a time.
+
+Dev results:
+
+- `createDataFrame` over Spark Connect worked for the largest member seen,
+  `s_t_10_2026.csv` from `2026_10_s.zip`: 16420144 characters (run <id>, environment
+  version 6). The staging fallback in Consequences is not needed.
+- Run <id> loaded 11 archive versions into 11 rows; a repeat added 0. Synop for
+  2026-11-06..2026-11-07 loaded 7 rows (the 7 stored hours); a repeat added 0. `pse/rce-pln`
+  2026-11-05..2026-11-06 through the new job added 0 rows; the table stayed at 881.
+- With `sync.exclude: ["*"]` the deploy uploaded no bundle files and the wheel task ran.

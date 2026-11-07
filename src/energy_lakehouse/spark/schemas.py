@@ -17,3 +17,11 @@ BRONZE_KEY = ("source", "report", "raw_partition", "run_id", "file_name")
 
 # The text reader's only column; with wholetext, one row per file (ADR 0012).
 RAW_TEXT_SCHEMA = T.StructType([T.StructField("value", T.StringType())])
+
+# Archive CSV members decoded on the driver, in the shape read_raw_files gives (ADR 0012).
+RAW_FILE_SCHEMA = T.StructType(
+    [
+        T.StructField("file_path", T.StringType(), nullable=False),
+        T.StructField("body", T.StringType(), nullable=False),
+    ]
+)

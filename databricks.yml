@@ -9,6 +9,13 @@ variables:
   transform_service_principal:
     description: Application ID of the transform service principal, the jobs' run_as.
 
+# The wheel task needs only the wheel, which deploys under artifact_path, not through sync.
+# Patterns follow .gitignore syntax and filter the files under sync.paths (default: the root).
+# https://docs.databricks.com/aws/en/dev-tools/bundles/reference
+sync:
+  exclude:
+    - "*"
+
 artifacts:
   energy_lakehouse:
     type: whl

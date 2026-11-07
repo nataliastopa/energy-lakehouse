@@ -13,8 +13,12 @@ from databricks.sdk.service.files import DirectoryEntry
 
 from energy_lakehouse.errors import RawFileExistsError
 from energy_lakehouse.raw_layout import (
+    ARCHIVE_FILE_PREFIX,
     BUSINESS_DATE_PREFIX,
+    LAST_MODIFIED_PREFIX,
+    MEASURED_AT_PREFIX,
     RUN_ID_PREFIX,
+    SHA256_PREFIX,
     SUCCESS_MARKER,
     Environment,
     build_landing_dir,
@@ -59,7 +63,7 @@ def measured_at_partition(measured_at_utc: datetime) -> str:
     if not (is_utc and is_whole_hour):
         msg = f"measured_at must be a whole hour in UTC, got {measured_at_utc!r}"
         raise ValueError(msg)
-    return f"measured_at={measured_at_utc:%Y-%m-%dT%H}"
+    return f"{MEASURED_AT_PREFIX}{measured_at_utc:%Y-%m-%dT%H}"
 
 
 def archive_version_partition(stem: str, last_modified_utc: datetime, sha256: str) -> str:
@@ -72,7 +76,11 @@ def archive_version_partition(stem: str, last_modified_utc: datetime, sha256: st
         msg = f"sha256 must be 64 lowercase hex digits, got {sha256!r}"
         raise ValueError(msg)
     # ISO 8601 basic format, without colons: the value is only digits and the letters T and Z.
-    return f"file={stem}/last_modified={last_modified_utc:%Y%m%dT%H%M%SZ}/sha256={sha256}"
+    return (
+        f"{ARCHIVE_FILE_PREFIX}{stem}/"
+        f"{LAST_MODIFIED_PREFIX}{last_modified_utc:%Y%m%dT%H%M%SZ}/"
+        f"{SHA256_PREFIX}{sha256}"
+    )
 
 
 def build_page_path(location: RawLocation, page_number: int) -> str:

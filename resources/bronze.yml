@@ -1,9 +1,11 @@
 resources:
   jobs:
-    bronze_pse:
-      name: bronze-pse-${bundle.target}
-      # Triggered with an explicit range (ADR 0012); empty defaults make a run without one fail.
+    bronze:
+      name: bronze-${bundle.target}
+      # An empty parameter means "not given"; parse_args checks which ones each source/report needs.
       parameters:
+        - name: source
+          default: ""
         - name: report
           default: ""
         - name: from_date
@@ -20,7 +22,7 @@ resources:
               - --environment
               - ${bundle.target}
               - --source
-              - pse
+              - "{{job.parameters.source}}"
               - --report
               - "{{job.parameters.report}}"
               - --from-date

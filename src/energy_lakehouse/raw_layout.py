@@ -9,6 +9,11 @@ VOLUME = "landing"
 SUCCESS_MARKER = "_SUCCESS"
 RUN_ID_PREFIX = "run_id="
 BUSINESS_DATE_PREFIX = "business_date="
+MEASURED_AT_PREFIX = "measured_at="
+# IMGW archive version: file=/last_modified=/sha256= (ADR 0006).
+ARCHIVE_FILE_PREFIX = "file="
+LAST_MODIFIED_PREFIX = "last_modified="
+SHA256_PREFIX = "sha256="
 
 
 def build_landing_dir(environment: Environment) -> str:
