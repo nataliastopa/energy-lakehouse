@@ -1,0 +1,120 @@
+# Energy prices dashboard
+
+An AI/BI dashboard on the gold marts, deployed with the bundle (ADR 0017). It is built once in
+the Databricks UI from this spec, then exported into the repository. The SQL in `datasets/` is the
+source of each dataset; the exported `energy_prices.lvdash.json` must contain the same queries.
+
+Costs and prices are the energy component only: RCE plus excise and VAT, without seller margin or
+distribution fees (ADR 0016).
+
+## 1. Datasets
+
+Create a dashboard in the workspace, open the **Data** tab and add one dataset per file, named
+after the file without `.sql`, with the file's SQL pasted unchanged. The queries name tables
+without catalog or schema. While building, set the dataset's catalog and schema in the Data tab
+to `workspace` and `dev_gold`; after export, the bundle sets them with `dataset_catalog` and
+`dataset_schema`.
+
+| Dataset | Reads | One row per |
+| --- | --- | --- |
+| `savings_per_appliance` | `mart_shift_savings` | appliance |
+| `daily_gross_price` | `fct_energy_price` | business date |
+| `avg_price_by_local_hour` | `fct_energy_price` | local hour (0-23) |
+| `cheapest_start_hours` | `mart_cheapest_windows` | appliance and local start hour |
+| `appliances` | `mart_shift_savings` | appliance; only feeds the appliance filter |
+
+Parameters, defined in each dataset that uses them:
+
+| Parameter | Type | Used in | Default |
+| --- | --- | --- | --- |
+| `date_range` | Date, range | `savings_per_appliance`, `daily_gross_price`, `avg_price_by_local_hour`, `cheapest_start_hours` | `.min` = `now-90d/d`, `.max` = `now/d` |
+| `appliance` | String, **Allow multiple selections** | `savings_per_appliance`, `cheapest_start_hours` | empty (all appliances) |
+
+Type the relative default into the default value field rather than picking dates in the
+calendar. Run each dataset once with its defaults before building widgets.
+
+## 2. Filters
+
+Add both at the top of the canvas.
+
+1. **Business date**: filter type *Date range picker*. Under **Parameters**, connect
+   `date_range` of all four datasets that define it.
+2. **Appliance**: filter type *Multiple values*. Under **Fields**, choose `appliances.appliance`
+   (the list of values). Under **Parameters**, connect `appliance` of `savings_per_appliance` and
+   `cheapest_start_hours`.
+
+## 3. Widgets
+
+Each dataset already returns one row per category, so a measure set to *Sum* shows the stored
+value unchanged.
+
+| # | Title | Type | Dataset | Fields |
+| --- | --- | --- | --- | --- |
+| 1 | Average saving per cycle (PLN) | Bar | `savings_per_appliance` | X: `appliance`; Y: Sum of `avg_savings_pln_per_cycle` |
+| 2 | Estimated yearly saving, one cycle per day (PLN) | Table | `savings_per_appliance` | `appliance`, `avg_savings_pln_per_cycle`, `estimated_yearly_savings_pln`, `business_date_count` |
+| 3 | Daily gross energy price (PLN/kWh) | Line | `daily_gross_price` | X: `business_date`; Y: Sum of `min_energy_price_gross_pln_per_kwh`, `avg_energy_price_gross_pln_per_kwh`, `max_energy_price_gross_pln_per_kwh` (three series) |
+| 4 | Average gross energy price by local hour (PLN/kWh) | Bar | `avg_price_by_local_hour` | X: `local_hour`; Y: Sum of `avg_energy_price_gross_pln_per_kwh` |
+| 5 | Cheapest window start hour, by appliance | Bar | `cheapest_start_hours` | X: `start_local_hour`; Y: Sum of `window_start_count`; Color: `appliance` |
+
+Add a text widget under widget 2: "Estimate: average saving per cycle times 365, assuming one
+cycle every day. Energy component only (RCE, excise, VAT)."
+
+Local hours follow Europe/Warsaw: hour 2 is missing on the 23-hour day and counts eight periods on
+the 25-hour day.
+
+## 4. Export into the bundle
+
+From the repository root, with the dashboard's ID from its URL:
+
+```sh
+databricks bundle generate dashboard --existing-id <id> --key energy_prices \
+    --dashboard-dir dashboards --bind
+```
+
+- Writes `dashboards/energy_prices.lvdash.json` and `resources/energy_prices.dashboard.yml`.
+  The defaults would be `src/` and `resources/`; `--key` names both files.
+- `--bind` binds the resource key to the existing dashboard, so deploy updates it instead of
+  creating a second one. The flag exists in CLI v1.23.0 but is hidden from `--help`.
+
+The generated YAML has only `display_name`, `warehouse_id` (a literal ID) and `file_path`. Edit it
+by hand to:
+
+```yaml
+resources:
+  dashboards:
+    energy_prices:
+      display_name: "<as generated>"
+      file_path: ../dashboards/energy_prices.lvdash.json
+      warehouse_id: ${var.sql_warehouse_id}
+      dataset_catalog: workspace
+      dataset_schema: ${bundle.target}_gold
+      embed_credentials: false
+```
+
+## 5. Re-sync after a UI change
+
+Re-running the export command stops on the existing files, and with `--force` it rewrites the
+YAML and drops the hand-written lines. To refresh only the JSON:
+
+```sh
+databricks bundle generate dashboard --resource energy_prices --force
+```
+
+`--resource` reads the dashboard's ID and `file_path` from the bundle and writes only that file;
+`--force` is needed because the file exists. Do not combine it with `--bind`; the CLI rejects the
+pair. Source: CLI v1.23.0 `cmd/bundle/generate/dashboard.go`, `updateDashboardForResource`
+(lines 283-330) and `MarkFlagsMutuallyExclusive("bind", "resource")` (line 523),
+https://github.com/databricks/cli/blob/v1.23.0/cmd/bundle/generate/dashboard.go
+
+`bundle deploy` fails when the dashboard in the workspace differs from the local JSON.
+
+Rule for every change:
+
+1. Edit the dashboard in the UI.
+2. `databricks bundle generate dashboard --resource energy_prices --force`, then review the JSON
+   diff and run `make test` (drift tests).
+3. `databricks bundle deploy -t dev`.
+
+Never run `bundle deploy --force` without reading the plan first: on dev it once planned
+`recreate resources.dashboards.energy_prices`, which gives the dashboard a new ID and URL
+(ADR 0017, A9).

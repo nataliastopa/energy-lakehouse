@@ -1,0 +1,11 @@
+resources:
+  dashboards:
+    energy_prices:
+      display_name: "Energy prices and shift savings"
+      file_path: ../dashboards/energy_prices.lvdash.json
+      warehouse_id: ${var.sql_warehouse_id}
+      # Override the catalog and schema stored in each dataset of the JSON (ADR 0017).
+      dataset_catalog: workspace
+      dataset_schema: ${bundle.target}_gold
+      # Viewers query with their own grants, not the deployer's (ADR 0017).
+      embed_credentials: false

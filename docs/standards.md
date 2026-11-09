@@ -39,6 +39,10 @@ energy-lakehouse/
 │   │   │                             # in sequence, 16:30 Europe/Warsaw, paused at creation
 │   │   └── snapshot_reference.py     # (planned)
 │   └── tests/                        # DAG tests (unittest) run by make airflow-test inside the image
+├── dashboards/                       # AI/BI dashboard on gold, deployed with the bundle (ADR 0017)
+│   ├── README.md                     # layout spec, export and re-sync commands
+│   ├── datasets/                     # one SQL file per dataset; tables without catalog or schema
+│   └── energy_prices.lvdash.json     # exported with bundle generate dashboard; drift-tested
 ├── dbt/                              # gold, run by the gold-{env} job (ADR 0015)
 │   ├── dbt_project.yml               # var environment selects {environment}_silver; no default
 │   ├── packages.yml                  # dbt_utils, dbt_expectations, versions pinned
@@ -70,6 +74,7 @@ energy-lakehouse/
 ├── resources/                        # bundle job definitions (YAML), ADR 0011
 │   ├── bronze.yml                    # serverless wheel task bronze-{target}: raw runs of any report;
 │   │                                 # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
+│   ├── energy_prices.dashboard.yml   # dashboard, generated, then edited by hand (ADR 0017)
 │   ├── gold.yml                      # dbt task gold-{target}: dbt deps, dbt build on the SQL
 │   │                                 # warehouse; dbt-databricks pinned with the Makefile (ADR 0015);
 │   │                                 # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
@@ -347,6 +352,8 @@ exception needs an ADR with its reasoning before the code is written.
   grants ([ADR 0011](adr/0011-databricks-job-deployment.md)).
 - dbt: the bundle job `gold-{env}`, a `dbt_task` on serverless with SQL on the warehouse,
   deployed with the same `bundle deploy` ([ADR 0015](adr/0015-dbt-on-databricks.md)).
+- Dashboard: built in the AI/BI editor, exported with `bundle generate dashboard --bind` and
+  deployed with the same `bundle deploy` ([ADR 0017](adr/0017-dashboard-in-bundle.md)).
 
 ### Dependencies
 

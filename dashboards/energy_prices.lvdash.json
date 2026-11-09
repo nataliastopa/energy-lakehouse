@@ -1,0 +1,820 @@
+{
+  "datasets": [
+    {
+      "catalog": "workspace",
+      "displayName": "appliances",
+      "name": "19d4c7dd",
+      "queryLines": [
+        "with shift_savings as (\n",
+        "    select * from mart_shift_savings\n",
+        "),\n",
+        "\n",
+        "final as (\n",
+        "    select distinct appliance\n",
+        "    from shift_savings\n",
+        ")\n",
+        "\n",
+        "select * from final"
+      ],
+      "schema": "dev_gold"
+    },
+    {
+      "catalog": "workspace",
+      "displayName": "savings_per_appliance",
+      "name": "51f8297c",
+      "parameters": [
+        {
+          "complexType": "RANGE",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "max": {
+                "value": "2026-11-30T23:59:59.999"
+              },
+              "min": {
+                "value": "2026-10-01T00:00:00.000"
+              }
+            }
+          },
+          "displayName": "date_range",
+          "keyword": "date_range"
+        },
+        {
+          "complexType": "MULTI",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "operator": {
+              "operator": "AND"
+            }
+          },
+          "displayName": "appliance",
+          "keyword": "appliance"
+        }
+      ],
+      "queryLines": [
+        "with shift_savings as (\n",
+        "    select * from mart_shift_savings\n",
+        "),\n",
+        "\n",
+        "-- The \"or ... is null\" branches let the filters' All selection return every row.\n",
+        "filtered as (\n",
+        "    select\n",
+        "        appliance,\n",
+        "        savings_pln\n",
+        "    from shift_savings\n",
+        "    where\n",
+        "        (\n",
+        "            business_date between :date_range.min and :date_range.max\n",
+        "            or :date_range is null\n",
+        "        )\n",
+        "        and (array_contains(:appliance, appliance) or :appliance is null)\n",
+        "),\n",
+        "\n",
+        "final as (\n",
+        "    select\n",
+        "        appliance,\n",
+        "        avg(savings_pln) as avg_savings_pln_per_cycle,\n",
+        "        -- An estimate that assumes one cycle per day, every day of the year (issue #76).\n",
+        "        avg(savings_pln) * 365 as estimated_yearly_savings_pln,\n",
+        "        count(*) as business_date_count\n",
+        "    from filtered\n",
+        "    group by appliance\n",
+        ")\n",
+        "\n",
+        "select * from final"
+      ],
+      "schema": "dev_gold"
+    },
+    {
+      "catalog": "workspace",
+      "displayName": "daily_gross_price",
+      "name": "c4f630e3",
+      "parameters": [
+        {
+          "complexType": "RANGE",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "max": {
+                "value": "2026-11-30T23:59:59.999"
+              },
+              "min": {
+                "value": "2026-10-01T00:00:00.000"
+              }
+            }
+          },
+          "displayName": "date_range",
+          "keyword": "date_range"
+        }
+      ],
+      "queryLines": [
+        "with energy_price as (\n",
+        "    select * from fct_energy_price\n",
+        "),\n",
+        "\n",
+        "-- The \"or ... is null\" branch lets the filter's All selection return every row.\n",
+        "filtered as (\n",
+        "    select\n",
+        "        business_date,\n",
+        "        energy_price_gross_pln_per_kwh\n",
+        "    from energy_price\n",
+        "    where\n",
+        "        business_date between :date_range.min and :date_range.max\n",
+        "        or :date_range is null\n",
+        "),\n",
+        "\n",
+        "final as (\n",
+        "    select\n",
+        "        business_date,\n",
+        "        min(energy_price_gross_pln_per_kwh) as min_energy_price_gross_pln_per_kwh,\n",
+        "        avg(energy_price_gross_pln_per_kwh) as avg_energy_price_gross_pln_per_kwh,\n",
+        "        max(energy_price_gross_pln_per_kwh) as max_energy_price_gross_pln_per_kwh\n",
+        "    from filtered\n",
+        "    group by business_date\n",
+        ")\n",
+        "\n",
+        "select * from final"
+      ],
+      "schema": "dev_gold"
+    },
+    {
+      "catalog": "workspace",
+      "displayName": "avg_price_by_local_hour",
+      "name": "dd91d524",
+      "parameters": [
+        {
+          "complexType": "RANGE",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "max": {
+                "value": "2026-11-30T23:59:59.999"
+              },
+              "min": {
+                "value": "2026-10-01T00:00:00.000"
+              }
+            }
+          },
+          "displayName": "date_range",
+          "keyword": "date_range"
+        }
+      ],
+      "queryLines": [
+        "with energy_price as (\n",
+        "    select * from fct_energy_price\n",
+        "),\n",
+        "\n",
+        "-- The \"or ... is null\" branch lets the filter's All selection return every row.\n",
+        "filtered as (\n",
+        "    select\n",
+        "        period_start_local,\n",
+        "        energy_price_gross_pln_per_kwh\n",
+        "    from energy_price\n",
+        "    where\n",
+        "        business_date between :date_range.min and :date_range.max\n",
+        "        or :date_range is null\n",
+        "),\n",
+        "\n",
+        "-- Local hours, so hour 2 is missing on the 23-hour day and has eight periods on the 25-hour day.\n",
+        "final as (\n",
+        "    select\n",
+        "        hour(period_start_local) as local_hour,\n",
+        "        avg(energy_price_gross_pln_per_kwh) as avg_energy_price_gross_pln_per_kwh\n",
+        "    from filtered\n",
+        "    group by hour(period_start_local)\n",
+        ")\n",
+        "\n",
+        "select * from final"
+      ],
+      "schema": "dev_gold"
+    },
+    {
+      "catalog": "workspace",
+      "displayName": "cheapest_start_hours",
+      "name": "dbdf75cd",
+      "parameters": [
+        {
+          "complexType": "RANGE",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "max": {
+                "value": "2026-11-30T23:59:59.999"
+              },
+              "min": {
+                "value": "2026-10-01T00:00:00.000"
+              }
+            }
+          },
+          "displayName": "date_range",
+          "keyword": "date_range"
+        },
+        {
+          "complexType": "MULTI",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "operator": {
+              "operator": "AND"
+            }
+          },
+          "displayName": "appliance",
+          "keyword": "appliance"
+        }
+      ],
+      "queryLines": [
+        "with cheapest_windows as (\n",
+        "    select * from mart_cheapest_windows\n",
+        "),\n",
+        "\n",
+        "-- The \"or ... is null\" branches let the filters' All selection return every row.\n",
+        "filtered as (\n",
+        "    select\n",
+        "        appliance,\n",
+        "        window_start_local\n",
+        "    from cheapest_windows\n",
+        "    where\n",
+        "        (\n",
+        "            business_date between :date_range.min and :date_range.max\n",
+        "            or :date_range is null\n",
+        "        )\n",
+        "        and (array_contains(:appliance, appliance) or :appliance is null)\n",
+        "),\n",
+        "\n",
+        "final as (\n",
+        "    select\n",
+        "        appliance,\n",
+        "        hour(window_start_local) as start_local_hour,\n",
+        "        count(*) as window_start_count\n",
+        "    from filtered\n",
+        "    group by appliance, hour(window_start_local)\n",
+        ")\n",
+        "\n",
+        "select * from final"
+      ],
+      "schema": "dev_gold"
+    }
+  ],
+  "pages": [
+    {
+      "displayName": "Overview",
+      "layout": [
+        {
+          "position": {
+            "height": 1,
+            "width": 6,
+            "x": 0,
+            "y": 0
+          },
+          "widget": {
+            "name": "date-range",
+            "queries": [
+              {
+                "name": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6eba8e1492b01c5a1a103dd371_date_range",
+                "query": {
+                  "datasetName": "51f8297c",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "keyword": "date_range",
+                      "name": "date_range"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6fadd014ffb8fc5edf356d8b4c_date_range",
+                "query": {
+                  "datasetName": "c4f630e3",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "keyword": "date_range",
+                      "name": "date_range"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc70035916cfbee6f5eb81948b85_date_range",
+                "query": {
+                  "datasetName": "dd91d524",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "keyword": "date_range",
+                      "name": "date_range"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc7019e41f969782b17c12e7f561_date_range",
+                "query": {
+                  "datasetName": "dbdf75cd",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "keyword": "date_range",
+                      "name": "date_range"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6eba8e1492b01c5a1a103dd371_date_range"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6fadd014ffb8fc5edf356d8b4c_date_range"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc70035916cfbee6f5eb81948b85_date_range"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc7019e41f969782b17c12e7f561_date_range"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Date range"
+                }
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "max": {
+                      "value": "now/d"
+                    },
+                    "min": {
+                      "value": "now-90d/d"
+                    }
+                  }
+                }
+              },
+              "version": 2,
+              "widgetType": "filter-date-range-picker"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 1,
+            "width": 4,
+            "x": 7,
+            "y": 0
+          },
+          "widget": {
+            "name": "appliance",
+            "queries": [
+              {
+                "name": "dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6e413416ef9c3e761473d7d64a_appliance",
+                "query": {
+                  "datasetName": "19d4c7dd",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`appliance`",
+                      "name": "appliance"
+                    },
+                    {
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)",
+                      "name": "appliance_associativity"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6eba8e1492b01c5a1a103dd371_appliance",
+                "query": {
+                  "datasetName": "51f8297c",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "keyword": "appliance",
+                      "name": "appliance"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc7019e41f969782b17c12e7f561_appliance",
+                "query": {
+                  "datasetName": "dbdf75cd",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "keyword": "appliance",
+                      "name": "appliance"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "appliance",
+                    "queryName": "dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6e413416ef9c3e761473d7d64a_appliance"
+                  },
+                  {
+                    "parameterName": "appliance",
+                    "queryName": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6eba8e1492b01c5a1a103dd371_appliance"
+                  },
+                  {
+                    "parameterName": "appliance",
+                    "queryName": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc7019e41f969782b17c12e7f561_appliance"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Appliance"
+                }
+              },
+              "version": 2,
+              "widgetType": "filter-multi-select"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 2,
+            "width": 12,
+            "x": 0,
+            "y": 1
+          },
+          "widget": {
+            "name": "976913d7",
+            "spec": {
+              "encodings": {
+                "text": {
+                  "fields": [],
+                  "lines": [
+                    "Household energy cost from RCE prices (PSE) with excise and VAT. Savings = cost at the default start time minus cost in the cheapest window that day. Default start times are synthetic; see ADR 0016."
+                  ]
+                }
+              },
+              "version": 1,
+              "widgetType": "text"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 3
+          },
+          "widget": {
+            "name": "average-savings-per-cycle",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "51f8297c",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`appliance`",
+                      "name": "appliance"
+                    },
+                    {
+                      "expression": "SUM(`avg_savings_pln_per_cycle`)",
+                      "name": "sum(avg_savings_pln_per_cycle)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "appliance",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(avg_savings_pln_per_cycle)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Average savings per cycle (PLN)"
+                }
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 6,
+            "y": 3
+          },
+          "widget": {
+            "name": "estimated-yearly-savings-one-cycle-per-day",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "51f8297c",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "expression": "`appliance`",
+                      "name": "appliance"
+                    },
+                    {
+                      "expression": "`avg_savings_pln_per_cycle`",
+                      "name": "avg_savings_pln_per_cycle"
+                    },
+                    {
+                      "expression": "`estimated_yearly_savings_pln`",
+                      "name": "estimated_yearly_savings_pln"
+                    },
+                    {
+                      "expression": "`business_date_count`",
+                      "name": "business_date_count"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "appliance"
+                  },
+                  {
+                    "fieldName": "avg_savings_pln_per_cycle"
+                  },
+                  {
+                    "fieldName": "estimated_yearly_savings_pln"
+                  },
+                  {
+                    "fieldName": "business_date_count"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Estimated yearly savings (one cycle per day)"
+                }
+              },
+              "version": 2,
+              "widgetType": "table"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 12,
+            "x": 0,
+            "y": 9
+          },
+          "widget": {
+            "name": "daily-gross-energy-price-pln-kwh",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c4f630e3",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "DATE_TRUNC(\"DAY\", `business_date`)",
+                      "name": "daily(business_date)"
+                    },
+                    {
+                      "expression": "SUM(`min_energy_price_gross_pln_per_kwh`)",
+                      "name": "sum(min_energy_price_gross_pln_per_kwh)"
+                    },
+                    {
+                      "expression": "SUM(`avg_energy_price_gross_pln_per_kwh`)",
+                      "name": "sum(avg_energy_price_gross_pln_per_kwh)"
+                    },
+                    {
+                      "expression": "SUM(`max_energy_price_gross_pln_per_kwh`)",
+                      "name": "sum(max_energy_price_gross_pln_per_kwh)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(business_date)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fields": [
+                    {
+                      "fieldName": "sum(min_energy_price_gross_pln_per_kwh)"
+                    },
+                    {
+                      "fieldName": "sum(avg_energy_price_gross_pln_per_kwh)"
+                    },
+                    {
+                      "fieldName": "sum(max_energy_price_gross_pln_per_kwh)"
+                    }
+                  ],
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Daily gross energy price (PLN/kWh)"
+                }
+              },
+              "version": 3,
+              "widgetType": "line"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 15
+          },
+          "widget": {
+            "name": "avg-price-local-hour-pln-kwh",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dd91d524",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`local_hour`",
+                      "name": "local_hour"
+                    },
+                    {
+                      "expression": "SUM(`avg_energy_price_gross_pln_per_kwh`)",
+                      "name": "sum(avg_energy_price_gross_pln_per_kwh)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "local_hour",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(avg_energy_price_gross_pln_per_kwh)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Average price by local hour (PLN/kWh)"
+                }
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 6,
+            "y": 15
+          },
+          "widget": {
+            "name": "start-hour-cheapest-window",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dbdf75cd",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`appliance`",
+                      "name": "appliance"
+                    },
+                    {
+                      "expression": "`start_local_hour`",
+                      "name": "start_local_hour"
+                    },
+                    {
+                      "expression": "SUM(`window_start_count`)",
+                      "name": "sum(window_start_count)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "color": {
+                  "fieldName": "appliance",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "fieldName": "start_local_hour",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(window_start_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Start hour of the cheapest window"
+                }
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        }
+      ],
+      "layoutVersion": "GRID_V1",
+      "name": "ca43f2bb",
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ],
+  "uiSettings": {
+    "applyModeEnabled": false,
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    }
+  }
+}
