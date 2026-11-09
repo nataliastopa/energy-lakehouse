@@ -1,0 +1,199 @@
+version: 2
+
+models:
+  - name: mart_cheapest_windows
+    description: >
+      Per business date and appliance, the contiguous run of ceil(cycle_minutes / 15) periods
+      inside the business date with the lowest energy cost; on equal cost, the earliest start.
+      Windows run over consecutive UTC periods, so 23- and 25-hour days need no special case
+      (ADR 0016).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - business_date
+              - appliance
+    columns:
+      - name: business_date
+        description: PSE business date the window lies in.
+        data_tests:
+          - not_null
+      - name: appliance
+        description: Appliance from the appliances seed.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('appliances')
+                field: appliance
+      - name: cycle_periods
+        description: Number of 15-minute periods in the cycle, ceil(cycle_minutes / 15).
+      - name: window_start_utc
+        description: Start of the window's first period, UTC.
+        data_tests:
+          - not_null
+      - name: window_end_utc
+        description: End of the window's last period, UTC.
+        data_tests:
+          - not_null
+      - name: window_start_local
+        description: window_start_utc as Europe/Warsaw wall-clock time, for display only.
+      - name: window_end_local
+        description: window_end_utc as Europe/Warsaw wall-clock time, for display only.
+      - name: energy_cost_pln
+        description: >
+          energy_kwh_per_cycle / cycle_periods * the sum of energy_price_gross_pln_per_kwh over the
+          window, assuming constant power through the cycle. Can be negative.
+        data_tests:
+          - not_null
+
+  - name: mart_shift_savings
+    description: >
+      Per business date and appliance, the energy cost of starting at the synthetic
+      default_start_local, the cost in the cheapest window, and the difference (ADR 0016).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - business_date
+              - appliance
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('mart_cheapest_windows')
+    columns:
+      - name: business_date
+        description: PSE business date.
+        data_tests:
+          - not_null
+      - name: appliance
+        description: Appliance from the appliances seed.
+        data_tests:
+          - not_null
+      - name: default_start_utc
+        description: >
+          Start of the period whose period_start_local equals default_start_local, UTC.
+        data_tests:
+          - not_null
+      - name: default_start_local
+        description: >
+          The business date plus the appliance's synthetic default_start_local, as Europe/Warsaw
+          wall-clock time.
+      - name: default_energy_cost_pln
+        description: Energy cost of the cycle started at default_start_utc.
+        data_tests:
+          - not_null
+      - name: cheapest_start_utc
+        description: Start of the cheapest window, UTC, from mart_cheapest_windows.
+        data_tests:
+          - not_null
+      - name: cheapest_start_local
+        description: cheapest_start_utc as Europe/Warsaw wall-clock time, for display only.
+      - name: cheapest_energy_cost_pln
+        description: Energy cost in the cheapest window, from mart_cheapest_windows.
+        data_tests:
+          - not_null
+      - name: savings_pln
+        description: default_energy_cost_pln - cheapest_energy_cost_pln.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+
+unit_tests:
+  - name: test_mart_cheapest_windows_on_dst_days
+    description: >
+      92 periods on 2026-03-29 and 100 on 2026-10-25. A 50-minute cycle needs 4 periods. On
+      2026-03-29 the first and last 4 periods cost the same, so the earliest start wins. On
+      2026-10-25 the last 4 periods are cheapest, so the window reaches the 100th period, and the
+      cheaper first periods of 2026-10-26 are not joined to it.
+    model: mart_cheapest_windows
+    given:
+      - input: ref('appliances')
+        format: dict
+        rows:
+          - {appliance: test_appliance, energy_kwh_per_cycle: 1.000, cycle_minutes: 50}
+      - input: ref('fct_energy_price')
+        format: sql
+        rows: |
+          select
+              period_start_utc,
+              period_start_utc + interval 15 minutes as period_end_utc,
+              business_date,
+              cast(null as timestamp_ntz) as period_start_local,
+              cast(null as decimal(12, 5)) as price_pln_per_mwh,
+              cast(null as decimal(10, 4)) as vat_rate,
+              cast(null as decimal(10, 4)) as excise_pln_per_mwh,
+              cast(
+                  case
+                      when business_date = date '2026-10-26' then -1
+                      when business_date = date '2026-03-29'
+                          and (
+                              period_start_utc < timestamp '2026-03-29 00:00:00+00:00'
+                              or period_start_utc >= timestamp '2026-03-29 21:00:00+00:00'
+                          ) then -0.01
+                      when business_date = date '2026-10-25'
+                          and period_start_utc >= timestamp '2026-10-25 22:00:00+00:00'
+                          then -0.01
+                      else 0.1
+                  end as decimal(20, 10)
+              ) as energy_price_gross_pln_per_kwh
+          from (
+              select
+                  date '2026-03-29' as business_date,
+                  explode(sequence(
+                      timestamp '2026-03-28 23:00:00+00:00',
+                      timestamp '2026-03-29 21:45:00+00:00',
+                      interval 15 minutes
+                  )) as period_start_utc
+              union all
+              select
+                  date '2026-10-25' as business_date,
+                  explode(sequence(
+                      timestamp '2026-10-24 22:00:00+00:00',
+                      timestamp '2026-10-25 22:45:00+00:00',
+                      interval 15 minutes
+                  )) as period_start_utc
+              union all
+              select
+                  date '2026-10-26' as business_date,
+                  explode(sequence(
+                      timestamp '2026-10-25 23:00:00+00:00',
+                      timestamp '2026-10-25 23:45:00+00:00',
+                      interval 15 minutes
+                  )) as period_start_utc
+          ) as periods
+    # SQL literals with an explicit offset and timestamp_ntz keep the expectation independent of
+    # the session time zone; the _local values are CET (UTC+1) on all three dates.
+    expect:
+      format: sql
+      rows: |
+        select
+            date '2026-03-29' as business_date,
+            'test_appliance' as appliance,
+            4 as cycle_periods,
+            timestamp '2026-03-28 23:00:00+00:00' as window_start_utc,
+            timestamp '2026-03-29 00:00:00+00:00' as window_end_utc,
+            cast(-0.01 as decimal(18, 6)) as energy_cost_pln,
+            timestamp_ntz '2026-03-29 00:00:00' as window_start_local,
+            timestamp_ntz '2026-03-29 01:00:00' as window_end_local
+        union all
+        select
+            date '2026-10-25',
+            'test_appliance',
+            4,
+            timestamp '2026-10-25 22:00:00+00:00',
+            timestamp '2026-10-25 23:00:00+00:00',
+            cast(-0.01 as decimal(18, 6)),
+            timestamp_ntz '2026-10-25 23:00:00',
+            timestamp_ntz '2026-10-26 00:00:00'
+        union all
+        select
+            date '2026-10-26',
+            'test_appliance',
+            4,
+            timestamp '2026-10-25 23:00:00+00:00',
+            timestamp '2026-10-26 00:00:00+00:00',
+            cast(-1 as decimal(18, 6)),
+            timestamp_ntz '2026-10-26 00:00:00',
+            timestamp_ntz '2026-10-26 01:00:00'

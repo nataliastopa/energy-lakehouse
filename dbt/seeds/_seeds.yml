@@ -1,0 +1,104 @@
+version: 2
+
+seeds:
+  - name: appliances
+    description: >
+      Household appliances whose cycle can be shifted in time, one row per appliance (ADR 0016).
+      Energy and cycle length come from one real model's EPREL record per appliance.
+      default_start_local is a synthetic household profile, not measured or sourced.
+    config:
+      column_types:
+        appliance: string
+        energy_kwh_per_cycle: decimal(6, 3)
+        cycle_minutes: int
+        default_start_local: string
+        source_url: string
+    columns:
+      - name: appliance
+        description: Appliance name. Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: energy_kwh_per_cycle
+        description: >
+          Energy per cycle of the labelled programme in kWh, from EPREL: dishwasher energyCons
+          (eco programme), washing machine energyConsPerCycle and tumble dryer energyConsDry
+          (both weighted over load levels).
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: false
+      - name: cycle_minutes
+        description: >
+          Programme duration in minutes, from EPREL: dishwasher programmeDuration, washing
+          machine programmeDurationRated and tumble dryer programDurationRated (full load).
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+      - name: default_start_local
+        description: >
+          Synthetic: the Europe/Warsaw wall-clock time (HH:MM) at which the household starts the
+          appliance without shifting. Chosen so that the cycle ends by midnight and never starts
+          in the hour skipped or repeated on DST days.
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_match_regex:
+              arguments:
+                regex: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      - name: source_url
+        description: EPREL record of the model the energy and duration come from.
+        data_tests:
+          - not_null
+
+  - name: tariffs
+    description: >
+      Per-kWh charges that turn the RCE price in PLN/MWh into a household energy cost, one row per
+      component and validity period (ADR 0016). Seller margin, trading fee, distribution and
+      capacity fees are not included.
+    config:
+      column_types:
+        component: string
+        value: decimal(10, 4)
+        valid_from: date
+        valid_to: date
+        source_url: string
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - component
+              - valid_from
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "valid_to is null or valid_to >= valid_from"
+    columns:
+      - name: component
+        description: vat_rate (a ratio) or excise_pln_per_mwh.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["vat_rate", "excise_pln_per_mwh"]
+      - name: value
+        description: The component's value, in the unit its name states.
+        data_tests:
+          - not_null
+      - name: valid_from
+        description: >
+          First business date the value applies to. vat_rate: the start of the period in VAT Act
+          art. 146ef ust. 1 pkt 1 (Dz.U. 2026 poz. 1263). excise_pln_per_mwh: the act of
+          28 December 2018 (Dz.U. 2018 poz. 2538) set art. 89 ust. 3 of the Excise Act to
+          5.00 PLN/MWh, with effect from 1 January 2019 (its art. 21); the rate is unchanged in
+          the consolidated text Dz.U. 2026 poz. 412.
+        data_tests:
+          - not_null
+      - name: valid_to
+        description: Last business date the value applies to, inclusive; null while in force.
+      - name: source_url
+        description: Legal text the value and its valid_from come from.
+        data_tests:
+          - not_null

@@ -12,3 +12,5 @@ models:
   energy_lakehouse:
     staging:
       +materialized: view
+    marts:
+      +materialized: table

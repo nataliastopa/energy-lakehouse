@@ -49,13 +49,14 @@ energy-lakehouse/
 │   │   │   ├── pse/                  # _pse__sources.yml, _pse__models.yml, stg_pse__*.sql
 │   │   │   └── imgw/                 # (planned) _imgw__sources.yml, _imgw__models.yml, stg_imgw__*.sql
 │   │   ├── intermediate/             # (planned) int_*.sql, _intermediate__models.yml
-│   │   └── marts/                    # (planned)
-│   │       ├── core/                 # fct_*.sql, dim_*.sql, _core__models.yml
-│   │       └── analytics/            # mart_*.sql, _analytics__models.yml
-│   ├── seeds/                        # (planned) tariffs.csv, appliances.csv, _seeds.yml
+│   │   └── marts/                    # tables (ADR 0016)
+│   │       ├── core/                 # fct_energy_price.sql, _core__models.yml
+│   │       └── analytics/            # mart_cheapest_windows.sql, mart_shift_savings.sql,
+│   │                                 # _analytics__models.yml (with unit tests)
+│   ├── seeds/                        # tariffs.csv, appliances.csv, _seeds.yml; a source per value
 │   ├── snapshots/                    # (planned) snap_imgw__station.sql
 │   ├── macros/                       # (planned)
-│   └── tests/                        # (planned) singular tests, e.g. assert_tariff_periods_do_not_overlap.sql
+│   └── tests/                        # singular tests, e.g. assert_tariffs_cover_each_business_date.sql
 ├── docs/
 │   ├── architecture.png              # (planned)
 │   ├── standards.md                  # this document

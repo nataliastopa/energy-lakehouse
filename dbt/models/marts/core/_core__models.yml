@@ -1,0 +1,47 @@
+version: 2
+
+models:
+  - name: fct_energy_price
+    description: >
+      Household energy price per 15-minute settlement period: RCE plus excise, plus VAT, from the
+      tariffs seed valid on the period's business date (ADR 0016). One row per period.
+    data_tests:
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('stg_pse__energy_price')
+    columns:
+      - name: period_start_utc
+        description: Start of the 15-minute period, UTC. Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: period_end_utc
+        description: End of the 15-minute period, UTC.
+        data_tests:
+          - not_null
+      - name: business_date
+        description: PSE business date the period belongs to (a Europe/Warsaw calendar day).
+        data_tests:
+          - not_null
+      - name: period_start_local
+        description: >
+          Start of the period as Europe/Warsaw wall-clock time, for display only. Not unique: the
+          repeated hour of the 25-hour day gives the same value to two periods.
+      - name: price_pln_per_mwh
+        description: RCE price in PLN/MWh, excluding taxes; can be negative.
+        data_tests:
+          - not_null
+      - name: vat_rate
+        description: VAT rate applied, as a ratio, from the tariffs seed.
+        data_tests:
+          - not_null
+      - name: excise_pln_per_mwh
+        description: Excise on electricity in PLN/MWh, from the tariffs seed.
+        data_tests:
+          - not_null
+      - name: energy_price_gross_pln_per_kwh
+        description: >
+          (price_pln_per_mwh + excise_pln_per_mwh) / 1000 * (1 + vat_rate). Energy component only;
+          no seller margin or distribution fees. Negative when RCE is below minus the excise.
+        data_tests:
+          - not_null

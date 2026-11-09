@@ -1,0 +1,4 @@
+appliance,energy_kwh_per_cycle,cycle_minutes,default_start_local,source_url
+dishwasher,0.757,240,19:00,https://eprel.ec.europa.eu/qr/1255764
+washing_machine,0.394,228,17:00,https://eprel.ec.europa.eu/qr/1411446
+tumble_dryer,0.840,299,18:00,https://eprel.ec.europa.eu/qr/2268760
