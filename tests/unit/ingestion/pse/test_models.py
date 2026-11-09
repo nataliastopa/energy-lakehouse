@@ -66,6 +66,67 @@ def test_integer_literal_is_decoded_as_decimal() -> None:
     assert isinstance(row.rce_pln, Decimal)
 
 
+def with_first_rce_pln(literal: str) -> bytes:
+    text = read_fixture("rce-pln_2026-10-15.json")
+    original = b'"rce_pln":816.59000,'
+    assert original in text
+    return text.replace(original, f'"rce_pln":{literal},'.encode(), 1)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "rce-pln_2024-09-15.json",
+        "rce-pln_2026-03-29.json",
+        "rce-pln_2026-04-05.json",
+        "rce-pln_2026-10-14_2026-10-15_page1.json",
+        "rce-pln_2026-10-14_2026-10-15_page2.json",
+        "rce-pln_2026-10-15.json",
+        "rce-pln_2026-10-25.json",
+    ],
+)
+def test_real_rce_pln_fixture_fits_silver_decimal(name: str) -> None:
+    rows = validate_rows(load_payload(name), RcePlnRow)
+
+    assert len(rows) == len(json.loads(read_fixture(name))["value"])
+
+
+# Trailing zeros beyond scale 5 still fit decimal(12,5) exactly, so silver does not round them.
+@pytest.mark.parametrize(
+    "literal",
+    [
+        "-761.26000",
+        "1641.45000",
+        "0.00000",
+        "9999999.99999",
+        "-9999999.99999",
+        "1.1234500",
+    ],
+)
+def test_rce_pln_within_silver_decimal_passes(literal: str) -> None:
+    row = validate_rows(decode_json(with_first_rce_pln(literal), "PSE"), RcePlnRow)[0]
+
+    assert str(row.rce_pln) == literal
+
+
+@pytest.mark.parametrize(
+    ("literal", "reason"),
+    [
+        ("1.123456", "no more than 5 decimal places"),
+        ("10000000.00000", "no more than 7 digits before the decimal point"),
+        ("-10000000.00000", "no more than 7 digits before the decimal point"),
+    ],
+)
+def test_rce_pln_outside_silver_decimal_raises(literal: str, reason: str) -> None:
+    payload = decode_json(with_first_rce_pln(literal), "PSE")
+
+    with pytest.raises(SourceSchemaError, match="rce_pln") as excinfo:
+        validate_rows(payload, RcePlnRow)
+
+    assert "row 0" in str(excinfo.value)
+    assert reason in str(excinfo.value)
+
+
 USED_FIELDS: list[tuple[str, type[PseRow], str]] = [
     *(("rce-pln_2026-10-15.json", RcePlnRow, f) for f in ("rce_pln", "dtime_utc", "business_date")),
     *(

@@ -47,3 +47,15 @@ Observations from real PSE API v2 responses for `rce-pln` and `his-wlk-cal` are 
   silver schema is defined.
 - Known limitation: `rce_pln` in PLN/MWh comes from PSE UI labels; `his-wlk-cal` in MW is inferred
   from labels that describe the fields as power, and no PSE source states it.
+
+## Amendments
+
+### 2026-11-09: rce_pln limits (#63)
+
+- `rce_pln` is limited to `max_digits=12, decimal_places=5`, matching silver `decimal(12,5)`
+  (ADR 0014): at most 5 decimals and 7 integer digits. A value outside it fails validation with
+  `SourceSchemaError`, so the run stores nothing.
+- Checked with `pydantic==2.14.2` in strict mode: a value passes when it fits either as written
+  or with trailing zeros stripped, so `1.1234500` passes; it fits `decimal(12,5)` without
+  rounding. The sign is not counted as a digit.
+- `his-wlk-cal` fields have no limits yet.

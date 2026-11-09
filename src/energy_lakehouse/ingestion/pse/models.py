@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BeforeValidator
+from pydantic import BeforeValidator, Field
 
 from energy_lakehouse.ingestion.models import SourceRow, require_str
 from energy_lakehouse.timeutils import parse_dtime_utc, parse_iso_date
@@ -26,7 +26,8 @@ class RcePlnRow(PseRow):
         {"dtime", "period", "period_utc", "publication_ts", "publication_ts_utc"}
     )
 
-    rce_pln: Decimal
+    # Silver stores decimal(12,5) and Spark would round extra decimals silently (ADR 0014).
+    rce_pln: Annotated[Decimal, Field(max_digits=12, decimal_places=5)]
 
 
 class HisWlkCalRow(PseRow):

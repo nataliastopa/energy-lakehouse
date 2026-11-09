@@ -2,6 +2,7 @@ import json
 import re
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -164,6 +165,22 @@ def test_negative_prices_keep_all_decimals(spark: SparkSession) -> None:
     lowest = prices.agg(sf.min("price_pln_per_mwh")).first()
     assert lowest is not None
     assert str(lowest[0]) == "-761.26000"
+
+
+def test_trailing_zeros_beyond_scale_parse_without_rounding(any_session_tz: SparkSession) -> None:
+    # Ingestion accepts this value (#63), so silver must keep it exactly.
+    body = _set_field(_read_fixture(OCTOBER_15), "rce_pln", "1.1234500", row_index=0)
+    validate_rows(decode_json(body.encode("utf-8"), "PSE"), RcePlnRow)
+
+    prices, quarantine = split_energy_price(_bronze(any_session_tz, [(RUN_A, "page-1.json", body)]))
+
+    first_end = datetime(2026, 10, 14, 22, 15, tzinfo=UTC)
+    first_end_micros = (first_end - datetime(1970, 1, 1, tzinfo=UTC)) // timedelta(microseconds=1)
+    first = prices.where(sf.unix_micros("period_end_utc") == first_end_micros).collect()
+    assert [row["price_pln_per_mwh"] for row in first] == [Decimal("1.12345")]
+    assert str(first[0]["price_pln_per_mwh"]) == "1.12345"
+    assert prices.count() == 96
+    assert quarantine.count() == 0
 
 
 @pytest.mark.parametrize(

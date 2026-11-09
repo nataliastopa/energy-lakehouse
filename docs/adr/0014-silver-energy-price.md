@@ -189,13 +189,13 @@ ADR 0010 leaves MERGE without a local test, so the proof has two parts:
 ## Consequences
 
 - Known limitation (F9): silver rounds a price with more than 5 decimals to 5 without an error,
-  and would accept a price sent as a JSON string. The ingestion contract (ADR 0002) covers only
-  the second case. `SourceRow` sets `model_config = ConfigDict(strict=True, frozen=True,
-  extra="ignore")`, `RcePlnRow` declares `rce_pln: Decimal`, and `decode_json` parses numbers
-  with `parse_float=Decimal, parse_int=Decimal`. Checked on 2026-11-07 with `validate_rows`:
-  `"816.59"` fails with `SourceSchemaError` ("Input should be an instance of Decimal"), so a
-  quoted price is never stored in raw. `1.123456` passes as `Decimal('1.123456')`, because the
-  field has no limit on decimal places, so such a page reaches bronze and silver rounds it.
+  and would accept a price sent as a JSON string. The ingestion contract (ADR 0002) covers both
+  cases. `SourceRow` sets `model_config = ConfigDict(strict=True, frozen=True,
+  extra="ignore")`, `RcePlnRow` declares `rce_pln` as a `Decimal`, and `decode_json` parses
+  numbers with `parse_float=Decimal, parse_int=Decimal`. Checked on 2026-11-07 with
+  `validate_rows`: `"816.59"` fails with `SourceSchemaError` ("Input should be an instance of
+  Decimal"), so a quoted price is never stored in raw. More than 5 decimals: closed by #63
+  (ADR 0002, amendment of 2026-11-09).
 - A republication with a later `publication_ts_utc` replaces the day's prices. A republication
   with the same `publication_ts_utc` but different prices is decided by `run_id`, which is
   arbitrary; no such case has been seen (fixtures README, Duplicates).
