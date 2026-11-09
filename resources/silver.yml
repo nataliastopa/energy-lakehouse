@@ -2,6 +2,10 @@ resources:
   jobs:
     silver:
       name: silver-${bundle.target}
+      # Airflow starts and watches runs as the ingest principal, as for bronze (ADR 0013).
+      permissions:
+        - level: CAN_MANAGE_RUN
+          service_principal_name: ${var.ingest_service_principal}
       # Business dates, both ends included; parse_args rejects an empty value.
       parameters:
         - name: from_date

@@ -7,7 +7,7 @@ from databricks.sdk.service.jobs import BaseJob, RunResultState
 
 from energy_lakehouse.errors import JobRunError
 from energy_lakehouse.transform.schedule import BronzeRequest
-from energy_lakehouse.transform.trigger import WAIT_TIMEOUT, run_bronze
+from energy_lakehouse.transform.trigger import WAIT_TIMEOUT, run_bronze, run_silver
 
 PSE = BronzeRequest("pse", "rce-pln", date(2026, 10, 31), date(2026, 11, 7))
 ARCHIVE = BronzeRequest("imgw", "synop_archive", None, None)
@@ -117,3 +117,39 @@ def test_job_must_be_found_exactly_once(jobs, found, count) -> None:
         run_bronze(jobs, "dev", PSE)
 
     assert jobs.started == []
+
+
+def test_silver_starts_its_job_with_only_the_dates(jobs, caplog) -> None:
+    caplog.set_level(logging.INFO)
+
+    assert run_silver(jobs, "dev", PSE) == 7001
+
+    assert jobs.listed_names == ["silver-dev"]
+    assert jobs.started == [(42, {"from_date": "2026-10-31", "to_date": "2026-11-07"})]
+    assert jobs.waiters[0].timeouts == [WAIT_TIMEOUT]
+    assert f"silver-dev succeeded: {IDENTITY}" in caplog.messages
+
+
+def test_silver_timeout_cancels_the_run_and_fails(jobs) -> None:
+    jobs.outcome = TimeoutError("timed out after 0:15:00")
+
+    with pytest.raises(JobRunError, match="silver-dev run 7001 not finished after 0:15:00"):
+        run_silver(jobs, "dev", PSE)
+
+    assert jobs.cancelled == [7001]
+
+
+def test_silver_any_result_but_success_fails(build_run, jobs) -> None:
+    jobs.outcome = build_run(RunResultState.SUCCESS_WITH_FAILURES, "Task silver failed")
+
+    with pytest.raises(JobRunError, match="silver-dev run 7001 ended with result"):
+        run_silver(jobs, "dev", PSE)
+
+    assert jobs.cancelled == []
+
+
+def test_silver_rejects_an_undated_request(jobs) -> None:
+    with pytest.raises(ValueError, match="silver-dev requires from_date and to_date"):
+        run_silver(jobs, "dev", ARCHIVE)
+
+    assert jobs.listed_names == []

@@ -27,6 +27,32 @@ def test_scheduled_derives_the_range_from_the_run_time(jobs, source, report, par
     assert jobs.started[0][1] == dict(zip(keys, parameters, strict=True))
 
 
+def test_layer_defaults_to_bronze(jobs) -> None:
+    argv = ["scheduled", "pse", "rce-pln", "2026-11-06T15:30:00Z", "--layer", "bronze"]
+
+    assert main(argv, jobs=jobs) == 0
+
+    assert jobs.listed_names == ["bronze-dev"]
+
+
+def test_scheduled_silver_gets_the_bronze_rce_pln_dates(jobs) -> None:
+    argv = ["scheduled", "pse", "rce-pln", "2026-11-06T15:30:00Z", "--layer", "silver"]
+
+    assert main(argv, jobs=jobs) == 0
+
+    assert jobs.listed_names == ["silver-dev"]
+    assert jobs.started[0][1] == {"from_date": "2026-10-31", "to_date": "2026-11-07"}
+
+
+def test_manual_silver_passes_the_given_dates(jobs) -> None:
+    argv = ["manual", "pse", "rce-pln", "--from-date", "2024-06-14", "--to-date", "2026-11-06"]
+
+    assert main([*argv, "--layer", "silver"], jobs=jobs) == 0
+
+    assert jobs.listed_names == ["silver-dev"]
+    assert jobs.started[0][1] == {"from_date": "2024-06-14", "to_date": "2026-11-06"}
+
+
 def test_manual_passes_the_given_dates(jobs) -> None:
     argv = ["manual", "pse", "rce-pln", "--from-date", "2024-06-14", "--to-date", "2024-06-30"]
 
@@ -83,6 +109,11 @@ def test_missing_settings_return_one_before_any_call(jobs, monkeypatch, capsys) 
         ["manual", "pse", "rce-pln", "--from-date", "20261101", "--to-date", "2026-11-01"],
         ["manual", "imgw", "synop_archive", "--from-date", "2026-11-01"],
         ["manual", "imgw", "archive"],
+        ["scheduled", "imgw", "synop", "2026-11-06T15:30:00Z", "--layer", "silver"],
+        ["scheduled", "pse", "his-wlk-cal", "2026-11-06T15:30:00Z", "--layer", "silver"],
+        ["manual", "imgw", "synop_archive", "--layer", "silver"],
+        ["scheduled", "pse", "rce-pln", "2026-11-06T15:30:00Z", "--layer", "gold"],
+        ["manual", "pse", "rce-pln", "--layer", "silver"],
     ],
 )
 def test_invalid_arguments_exit_two_without_any_call(jobs, argv) -> None:

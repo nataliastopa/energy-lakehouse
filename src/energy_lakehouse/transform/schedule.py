@@ -13,6 +13,11 @@ SYNOP = "synop"
 DATED_REPORTS = frozenset({(PSE, "rce-pln"), (PSE, "his-wlk-cal"), (IMGW, SYNOP)})
 # Archive versions are listed whole (ADR 0012).
 UNDATED_REPORTS = frozenset({(IMGW, "synop_archive")})
+BRONZE = "bronze"
+SILVER = "silver"
+LAYERS = (BRONZE, SILVER)
+# silver-{env} reads only bronze rce-pln (ADR 0014), over the dates its bronze run covers.
+SILVER_REPORTS = frozenset({(PSE, "rce-pln")})
 
 
 @dataclass(frozen=True)
@@ -61,4 +66,11 @@ def _check_known(source: str, report: str) -> None:
     if (source, report) not in DATED_REPORTS | UNDATED_REPORTS:
         valid = ", ".join(f"{s}/{r}" for s, r in sorted(DATED_REPORTS | UNDATED_REPORTS))
         msg = f"unknown source/report {source}/{report}, expected one of {valid}"
+        raise ValueError(msg)
+
+
+def check_layer(layer: str, source: str, report: str) -> None:
+    if layer == SILVER and (source, report) not in SILVER_REPORTS:
+        valid = ", ".join(f"{s}/{r}" for s, r in sorted(SILVER_REPORTS))
+        msg = f"layer silver has no job for {source}/{report}, expected one of {valid}"
         raise ValueError(msg)

@@ -7,6 +7,7 @@ from energy_lakehouse.transform.schedule import (
     BronzeRequest,
     build_manual_request,
     build_scheduled_request,
+    check_layer,
 )
 
 # 16:30 Europe/Warsaw, the transform schedule, on ordinary and DST days.
@@ -100,3 +101,24 @@ def test_manual_archive_without_dates() -> None:
 def test_manual_rejects_invalid_requests(source, report, from_date, to_date, message) -> None:
     with pytest.raises(ValueError, match=message):
         build_manual_request(source, report, from_date, to_date)
+
+
+@pytest.mark.parametrize(
+    ("layer", "source", "report"),
+    [
+        ("bronze", "pse", "rce-pln"),
+        ("bronze", "imgw", "synop_archive"),
+        ("silver", "pse", "rce-pln"),
+    ],
+)
+def test_check_layer_accepts(layer, source, report) -> None:
+    check_layer(layer, source, report)
+
+
+@pytest.mark.parametrize(
+    ("source", "report"),
+    [("pse", "his-wlk-cal"), ("imgw", "synop"), ("imgw", "synop_archive")],
+)
+def test_silver_layer_takes_only_rce_pln(source, report) -> None:
+    with pytest.raises(ValueError, match=f"layer silver has no job for {source}/{report}"):
+        check_layer("silver", source, report)

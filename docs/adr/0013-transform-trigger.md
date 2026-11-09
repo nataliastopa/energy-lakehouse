@@ -118,3 +118,23 @@ image needs a rebuild before the venv has the new module.
   UTC, ended 15:36:58 UTC, about 4 minutes, well under the 15-minute wait.
 - A3. `make airflow-test`: 19 tests OK in the running Airflow 3.3.2. `airflow dags
   list-import-errors`: "no data found".
+
+### 2026-11-09: silver energy price (#68)
+
+- B1. `transform` gets a fifth task, `silver_energy_price`, directly after `rce_pln`:
+  `rce_pln >> silver_energy_price >> his_wlk_cal >> synop >> synop_archive`, sequential because
+  of the Free Edition quota. It triggers `silver-{env}` (ADR 0014, decision 5).
+- B2. The CLI keeps one form: `scheduled <source> <report> <run_time>` and `manual ...` take
+  `--layer {bronze,silver}`, default `bronze`, so existing commands are unchanged. The task runs
+  `scheduled pse rce-pln <run_time> --layer silver`: the range is the one `build_scheduled_request`
+  gives the bronze `rce-pln` task for that run time, 8 business dates, with no second
+  calculation. `--layer silver` is accepted only for `pse/rce-pln` (exit code 2 otherwise).
+- B3. Silver is found by exact name `silver-{environment}` and started with only `from_date` and
+  `to_date`. The wait, the cancel on timeout and "success only on `SUCCESS`" are the same code
+  path as bronze (decision 1).
+- B4. `resources/silver.yml` grants the ingest principal `CAN_MANAGE_RUN`, as decision 2 does for
+  bronze.
+- B5. Duration: on dev, `silver-dev` over 3 business dates took about 1.5 minutes (2026-11-07
+  16:48:14 to 16:49:36 Europe/Warsaw), and over all 876 dates a few minutes. 8 dates fit in the
+  15-minute wait.
+- B6. As in Consequences, the Airflow image needs a rebuild before the new task can run.

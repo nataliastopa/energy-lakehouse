@@ -24,6 +24,11 @@ def transform() -> None:
     def rce_pln(data_interval_end: datetime) -> str:
         return transform_command("pse", "rce-pln", data_interval_end)
 
+    # Right after rce_pln, over the business dates it loaded; one job at a time for the quota.
+    @task.bash(skip_on_exit_code=None)
+    def silver_energy_price(data_interval_end: datetime) -> str:
+        return f"{transform_command('pse', 'rce-pln', data_interval_end)} --layer silver"
+
     @task.bash(skip_on_exit_code=None)
     def his_wlk_cal(data_interval_end: datetime) -> str:
         return transform_command("pse", "his-wlk-cal", data_interval_end)
@@ -36,7 +41,7 @@ def transform() -> None:
     def synop_archive(data_interval_end: datetime) -> str:
         return transform_command("imgw", "synop_archive", data_interval_end)
 
-    rce_pln() >> his_wlk_cal() >> synop() >> synop_archive()
+    rce_pln() >> silver_energy_price() >> his_wlk_cal() >> synop() >> synop_archive()
 
 
 transform()

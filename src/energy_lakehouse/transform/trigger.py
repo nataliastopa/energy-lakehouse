@@ -41,6 +41,10 @@ def build_job_name(environment: Environment) -> str:
     return f"bronze-{environment}"
 
 
+def build_silver_job_name(environment: Environment) -> str:
+    return f"silver-{environment}"
+
+
 def build_job_parameters(request: BronzeRequest) -> dict[str, str]:
     # The bundle declares every parameter; an empty one means "not given" (resources/bronze.yml).
     return {
@@ -51,11 +55,28 @@ def build_job_parameters(request: BronzeRequest) -> dict[str, str]:
     }
 
 
+def build_silver_job_parameters(job_name: str, request: BronzeRequest) -> dict[str, str]:
+    # resources/silver.yml declares only the date range; the silver job rejects an empty one.
+    if request.from_date is None or request.to_date is None:
+        msg = f"{job_name} requires from_date and to_date, got {request}"
+        raise ValueError(msg)
+    return {"from_date": request.from_date.isoformat(), "to_date": request.to_date.isoformat()}
+
+
 def run_bronze(jobs: JobsClient, environment: Environment, request: BronzeRequest) -> int:
-    job_name = build_job_name(environment)
-    waiter = jobs.run_now(
-        _find_job_id(jobs, job_name), job_parameters=build_job_parameters(request)
-    )
+    return _run_job(jobs, build_job_name(environment), build_job_parameters(request), request)
+
+
+def run_silver(jobs: JobsClient, environment: Environment, request: BronzeRequest) -> int:
+    job_name = build_silver_job_name(environment)
+    parameters = build_silver_job_parameters(job_name, request)
+    return _run_job(jobs, job_name, parameters, request)
+
+
+def _run_job(
+    jobs: JobsClient, job_name: str, job_parameters: dict[str, str], request: BronzeRequest
+) -> int:
+    waiter = jobs.run_now(_find_job_id(jobs, job_name), job_parameters=job_parameters)
     run_id = waiter.run_id
     identity = _describe_run(run_id, request)
     logger.info("%s started: %s", job_name, identity)
