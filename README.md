@@ -1,3 +1,174 @@
 # energy-lakehouse
 
-Batch lakehouse pipeline that answers when electricity is cheapest in Poland and how much a household can save by shifting consumption under a dynamic tariff.
+When is electricity cheapest in Poland, and how much does a household save by running its
+dishwasher, washing machine and tumble dryer then instead of in the evening? This project answers
+that with an end-to-end batch lakehouse on real public data: daily PSE market prices and IMGW
+weather data are ingested by Airflow, stored unchanged in Databricks, refined with PySpark and dbt,
+and shown on a Databricks dashboard.
+
+## Result
+
+Average saving per cycle over 880 business dates of dev data (2024-06-14 to 2026-11-10), from
+`mart_shift_savings` ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md), amendment A3):
+
+| Appliance | Average saving per cycle | Min | Max |
+| --- | --- | --- | --- |
+| Tumble dryer | 0.4486 PLN | 0.0162 PLN | 1.6426 PLN |
+| Dishwasher | 0.4133 PLN | 0.0100 PLN | 1.7474 PLN |
+| Washing machine | 0.2303 PLN | 0.0167 PLN | 0.7782 PLN |
+
+Assumptions: the RCE price (plus excise and VAT) stands in for a dynamic tariff, the default start
+times (dishwasher 19:00, washing machine 17:00, tumble dryer 18:00) are synthetic, and each appliance draws constant power over its cycle
+(energy per cycle from the EU EPREL database). Seller margin and distribution fees are left out, so
+these figures are the energy component only, not a bill.
+
+![Dashboard: savings per appliance, daily price, price by hour, cheapest start hours](docs/images/dashboard.png)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    pse[PSE API<br/>prices,<br/>generation]
+    imgw[IMGW API<br/>and archive]
+
+    subgraph laptop[Laptop]
+        airflow[Airflow<br/>Docker, CLI]
+    end
+
+    subgraph dbx[Databricks Free Edition]
+        raw[("Unity Catalog<br/>volume (raw)")]
+        bronze[(bronze<br/>PySpark insert)]
+        silver[(silver<br/>PySpark MERGE)]
+        gold[(gold<br/>dbt, SQL<br/>warehouse)]
+        dash[AI/BI<br/>dashboard]
+    end
+
+    pse --> airflow
+    imgw --> airflow
+    airflow -- upload --> raw
+    raw --> bronze --> silver --> gold --> dash
+    airflow -. trigger jobs .-> dbx
+
+    tf[Terraform<br/>infra, grants] -.-> dbx
+    dab[Asset Bundles<br/>jobs, dashboard] -.-> dbx
+    ci[GitHub Actions<br/>CI checks]
+```
+
+- Airflow fetches and validates, then uploads raw files with the Databricks SDK. Databricks never
+  calls external APIs and never reads Azure storage ([ADR 0003](docs/adr/0003-storage.md)).
+- The `transform` DAG runs bronze, silver and gold jobs in sequence as the ingest service
+  principal; the jobs themselves run as a separate transform service principal
+  ([ADR 0013](docs/adr/0013-transform-trigger.md)).
+- Azure holds only the Terraform state ([ADR 0004](docs/adr/0004-terraform-state-and-ci.md)).
+
+## Stack
+
+| Tool | Why | ADR |
+| --- | --- | --- |
+| Python 3.12 | Matches Databricks serverless environment version 6 | [0001](docs/adr/0001-python-version.md) |
+| Unity Catalog volume | Raw storage that Free Edition can read without Azure credentials | [0003](docs/adr/0003-storage.md) |
+| Terraform (state in Azure Blob) | Schemas, volumes, service principals and grants; state survives a lost laptop | [0004](docs/adr/0004-terraform-state-and-ci.md) |
+| Airflow 3 (Docker, LocalExecutor) | Scheduling, catchup and backfill on one laptop | [0007](docs/adr/0007-airflow-runtime.md) |
+| PySpark on serverless | Bronze and silver jobs; tested locally on the same Spark version, 4.2.0 | [0010](docs/adr/0010-spark-runtime-and-local-tests.md) |
+| Databricks Asset Bundles | Jobs, the project wheel and the dashboard deployed from the repository | [0011](docs/adr/0011-databricks-job-deployment.md) |
+| dbt Core on a SQL warehouse | Gold models, seeds with sourced tariffs, tests | [0015](docs/adr/0015-dbt-on-databricks.md) |
+| AI/BI dashboard | Built in the editor, exported to JSON, drift-tested | [0017](docs/adr/0017-dashboard-in-bundle.md) |
+
+## Engineering highlights
+
+- **Data contracts at ingestion.** API rows go through Pydantic models of the used fields only; a
+  missing field or changed type fails the run, an unknown field logs a warning. A PSE business date
+  must have 92, 96 or 100 periods, or nothing is stored
+  ([ADR 0002](docs/adr/0002-pse-time-paging-and-contract.md),
+  [ADR 0005](docs/adr/0005-imgw-current-hour-contract.md)).
+- **Raw is immutable, every run idempotent.** Each run writes a new `run_id=` directory with a
+  `_SUCCESS` marker and never overwrites. Bronze is an insert-only MERGE; silver MERGEs on
+  `period_start_utc`. On dev, a repeated silver run inserted 0 and updated 0 rows, and repeated
+  bronze runs added 0 rows ([ADR 0012](docs/adr/0012-bronze-design.md),
+  [ADR 0014](docs/adr/0014-silver-energy-price.md)).
+- **UTC everywhere, 23- and 25-hour days handled.** Only `dtime_utc` is parsed; local time exists
+  only in `_local` display columns. Silver checks each day against the length of its Warsaw day and
+  quarantines incomplete days; the first full silver load had three 100-period and two
+  92-period days and 0 quarantined
+  ([ADR 0014](docs/adr/0014-silver-energy-price.md),
+  [ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
+- **Decimal and negative prices.** Prices are `Decimal` from the API to `decimal(12,5)` in silver.
+  Negative prices are valid and pass through to costs; the lowest dev price is -1457.59 PLN/MWh
+  ([ADR 0014](docs/adr/0014-silver-energy-price.md)).
+- **Least-privilege service principals.** The ingest principal can only write to its own raw
+  volume and run the jobs; the transform principal reads raw and writes bronze, silver and gold.
+  OAuth M2M secrets live outside the repository and expire after 90 days
+  ([ADR 0007](docs/adr/0007-airflow-runtime.md),
+  [ADR 0011](docs/adr/0011-databricks-job-deployment.md)).
+- **Tests and CI.** 592 pytest tests (96.67% coverage, minimum 80%), including local Spark tests;
+  DAG tests run in the Airflow image. CI runs `make lint`, `make test` and all pre-commit hooks
+  (gitleaks, terraform validate, sqlfluff) with no cloud credentials
+  ([ADR 0004](docs/adr/0004-terraform-state-and-ci.md),
+  [ADR 0010](docs/adr/0010-spark-runtime-and-local-tests.md)).
+- **dbt tests including a unit test.** The first gold dev run passed 48 tests and a unit test of
+  the cheapest-window logic on fixed 92- and 100-period days; seeds carry the statutory source of
+  each tariff value ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
+
+## How to run
+
+Prerequisites:
+
+- A Databricks Free Edition workspace and the Databricks CLI with an admin profile `energy-lakehouse` in `~/.databrickscfg`.
+- An Azure for Students subscription and the Azure CLI, for the Terraform state only.
+- Terraform, [uv](https://docs.astral.sh/uv/), Docker, and `gh`.
+
+Local checks, no credentials needed:
+
+```sh
+uv sync --locked
+make lint
+make test
+make dbt-parse   # dbt deps and parse with the pinned dbt-databricks, no connection
+```
+
+Deploy to dev, in this order:
+
+```sh
+az login
+infra/bootstrap.sh                    # Terraform state storage in Azure; safe to re-run
+make tf-init && make tf-plan && make tf-apply   # schemas, volumes, service principals, grants
+make airflow-profile                  # ingest principal secret into a profile file outside the repo
+databricks bundle deploy -t dev       # wheel, bronze/silver/gold jobs, dashboard
+cp .env.example .env                  # then fill in the Airflow secrets
+make airflow-up                       # local Airflow; the transform DAG starts paused
+```
+
+`make airflow-build` rebuilds the image after a change in `src/`, `make airflow-test` runs the DAG
+tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills PSE history
+([ADR 0009](docs/adr/0009-pse-backfill.md)). Dashboard changes follow
+[dashboards/README.md](dashboards/README.md).
+
+## Known limitations and next steps
+
+- Databricks Free Edition: serverless only, a daily compute quota (backfills run in batches),
+  restricted outbound internet, and inactive accounts can be deleted, so raw is not a permanent
+  archive ([ADR 0003](docs/adr/0003-storage.md), [standards](docs/standards.md#environment-constraints)).
+- Airflow runs only while the laptop is on; gaps are filled by catchup and backfill
+  ([ADR 0009](docs/adr/0009-pse-backfill.md)).
+- RCE is a stand-in: real dynamic tariffs follow TGE day-ahead prices, and costs leave out seller
+  margin and distribution fees ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
+- Only dev is deployed; the bundle has no prod target yet
+  ([ADR 0011](docs/adr/0011-databricks-job-deployment.md)).
+- Next: silver tables for grid generation and weather, alerts on failed runs,
+  and a prod deployment.
+
+## Repository layout
+
+```text
+airflow/      Dockerfile, DAGs that only compose CLI commands, DAG tests
+src/energy_lakehouse/
+  ingestion/  PSE and IMGW clients, data contracts, raw upload
+  transform/  CLI that triggers and waits for Databricks jobs
+  spark/      bronze and silver: pure DataFrame functions, I/O only in jobs/
+dbt/          gold: staging, marts, seeds, singular and unit tests
+dashboards/   AI/BI dashboard JSON and dataset SQL
+resources/    bundle job and dashboard definitions (databricks.yml at the root)
+infra/        Terraform for Databricks, bootstrap script for the state storage
+tests/        pytest unit tests and real API fixtures
+docs/         standards.md and architecture decision records (adr/)
+```

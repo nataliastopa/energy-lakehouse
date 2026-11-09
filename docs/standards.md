@@ -62,7 +62,7 @@ energy-lakehouse/
 │   ├── macros/                       # (planned)
 │   └── tests/                        # singular tests, e.g. assert_tariffs_cover_each_business_date.sql
 ├── docs/
-│   ├── architecture.png              # (planned)
+│   ├── images/dashboard.png          # dashboard screenshot shown in the README
 │   ├── standards.md                  # this document
 │   ├── adr/                          # 0000-template.md, 0001-python-version.md, ...
 │   └── postmortems/                  # (planned)
@@ -148,7 +148,7 @@ energy-lakehouse/
 ├── Makefile
 ├── pyproject.toml
 ├── uv.lock                           # committed, for a reproducible environment
-└── README.md
+└── README.md                         # result, architecture (Mermaid), how to run
 ```
 
 ### Data layout in Databricks
