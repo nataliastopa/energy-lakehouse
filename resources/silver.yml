@@ -12,6 +12,9 @@ resources:
           default: ""
         - name: to_date
           default: ""
+        # rce-pln or his-wlk-cal (ADR 0018); the transform trigger sends no report.
+        - name: report
+          default: rce-pln
       tasks:
         - task_key: silver
           environment_key: default
@@ -25,6 +28,8 @@ resources:
               - "{{job.parameters.from_date}}"
               - --to-date
               - "{{job.parameters.to_date}}"
+              - --report
+              - "{{job.parameters.report}}"
       environments:
         - environment_key: default
           spec:

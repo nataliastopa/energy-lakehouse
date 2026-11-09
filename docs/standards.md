@@ -78,7 +78,8 @@ energy-lakehouse/
 │   ├── gold.yml                      # dbt task gold-{target}: dbt deps, dbt build on the SQL
 │   │                                 # warehouse; dbt-databricks pinned with the Makefile (ADR 0015);
 │   │                                 # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
-│   └── silver.yml                    # serverless wheel task silver-{target}: rce-pln business dates;
+│   └── silver.yml                    # serverless wheel task silver-{target}: report (default rce-pln),
+│                                     # business dates (ADR 0018);
 │                                     # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
 ├── src/energy_lakehouse/
 │   ├── __init__.py
@@ -124,14 +125,15 @@ energy-lakehouse/
 │       ├── bronze.py                 # (file_path, body) to bronze rows; key parsed from the path
 │       ├── quarantine.py             # (planned)
 │       ├── silver/
-│       │   ├── energy_price.py       # rce-pln pages: latest run per date, completeness (ADR 0014)
-│       │   ├── grid_generation.py    # (planned)
+│       │   ├── pse_days.py           # PSE pages: parsing, latest run per date, completeness (ADR 0018)
+│       │   ├── energy_price.py       # rce-pln pages into energy_price (ADR 0014)
+│       │   ├── grid_generation.py    # his-wlk-cal pages into grid_generation (ADR 0018)
 │       │   └── weather.py            # (planned)
 │       └── jobs/                     # the only place with Spark I/O (ADR 0012)
 │           ├── raw_runs.py           # complete runs: PSE dates, synop UTC days, archive versions
 │           ├── archive_zip.py        # archive run: CSV members decoded from cp1250 on the driver
 │           ├── bronze_job.py         # CLI: raw runs into {env}_bronze, MERGE insert only
-│           └── silver_job.py         # CLI: bronze rce-pln into {env}_silver energy_price, MERGE
+│           └── silver_job.py         # CLI: bronze rce-pln or his-wlk-cal into {env}_silver, MERGE
 ├── tests/
 │   ├── conftest.py                   # local Spark session bound to 127.0.0.1 (ADR 0010)
 │   ├── fixtures/                     # pse/, imgw/, README.md (source and fetch time of each file)

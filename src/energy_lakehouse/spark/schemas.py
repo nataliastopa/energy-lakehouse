@@ -76,3 +76,47 @@ ENERGY_PRICE_QUARANTINE_SCHEMA = T.StructType(
 )
 
 ENERGY_PRICE_QUARANTINE_KEY = ("business_date", "source_run_id")
+
+# Used his-wlk-cal fields only (ADR 0018). Scale 5 matches what PSE sends; precision 12 is
+# headroom over the largest observed value, not a physical limit.
+POWER_TYPE = T.DecimalType(12, 5)
+HIS_WLK_CAL_PAGE_SCHEMA = T.StructType(
+    [
+        T.StructField(
+            "value",
+            T.ArrayType(
+                T.StructType(
+                    [
+                        T.StructField("pv", POWER_TYPE),
+                        T.StructField("wi", POWER_TYPE),
+                        T.StructField("demand", POWER_TYPE),
+                        T.StructField("dtime_utc", T.StringType()),
+                        T.StructField("business_date", T.StringType()),
+                        T.StructField("publication_ts_utc", T.StringType()),
+                    ]
+                )
+            ),
+        )
+    ]
+)
+
+# ADR 0018. Key: period_start_utc.
+GRID_GENERATION_SCHEMA = T.StructType(
+    [
+        T.StructField("period_start_utc", T.TimestampType(), nullable=False),
+        T.StructField("period_end_utc", T.TimestampType(), nullable=False),
+        T.StructField("business_date", T.DateType(), nullable=False),
+        T.StructField("pv_generation_mw", POWER_TYPE, nullable=False),
+        T.StructField("wind_generation_mw", POWER_TYPE, nullable=False),
+        T.StructField("demand_mw", POWER_TYPE, nullable=False),
+        T.StructField("publication_ts_utc", T.TimestampType(), nullable=False),
+        T.StructField("source_run_id", T.StringType(), nullable=False),
+        T.StructField("bronze_ingested_at_utc", T.TimestampType(), nullable=False),
+    ]
+)
+
+GRID_GENERATION_KEY = ("period_start_utc",)
+
+# The same completeness check gives the same quarantine columns (ADR 0018).
+GRID_GENERATION_QUARANTINE_SCHEMA = ENERGY_PRICE_QUARANTINE_SCHEMA
+GRID_GENERATION_QUARANTINE_KEY = ENERGY_PRICE_QUARANTINE_KEY

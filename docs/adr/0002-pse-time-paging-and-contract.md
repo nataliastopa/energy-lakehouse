@@ -59,3 +59,11 @@ Observations from real PSE API v2 responses for `rce-pln` and `his-wlk-cal` are 
   or with trailing zeros stripped, so `1.1234500` passes; it fits `decimal(12,5)` without
   rounding. The sign is not counted as a digit.
 - `his-wlk-cal` fields have no limits yet.
+
+### 2026-11-09: his-wlk-cal limits (#80)
+
+- `pv`, `wi` and `demand` are limited to `max_digits=12, decimal_places=5`, matching silver
+  `decimal(12,5)` (ADR 0018), with the same rules as `rce_pln` above: a value outside it fails
+  validation with `SourceSchemaError`, and trailing zeros beyond scale 5 pass.
+- Every row of the four `his-wlk-cal` fixtures passes. The other `his-wlk-cal` fields are not
+  validated and have no limits.

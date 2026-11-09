@@ -127,6 +127,57 @@ def test_rce_pln_outside_silver_decimal_raises(literal: str, reason: str) -> Non
     assert reason in str(excinfo.value)
 
 
+HIS_WLK_CAL_FIRST_ROW = {"pv": "0.00000", "wi": "4084.20300", "demand": "16715.15200"}
+
+
+def with_first_his_wlk_cal(field: str, literal: str) -> bytes:
+    text = read_fixture("his-wlk-cal_2026-10-15.json")
+    original = f'"{field}":{HIS_WLK_CAL_FIRST_ROW[field]},'.encode()
+    assert original in text
+    return text.replace(original, f'"{field}":{literal},'.encode(), 1)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "his-wlk-cal_2026-03-29.json",
+        "his-wlk-cal_2026-04-05.json",
+        "his-wlk-cal_2026-10-15.json",
+        "his-wlk-cal_2026-10-25.json",
+    ],
+)
+def test_real_his_wlk_cal_fixture_fits_silver_decimal(name: str) -> None:
+    rows = validate_rows(load_payload(name), HisWlkCalRow)
+
+    assert len(rows) == len(json.loads(read_fixture(name))["value"])
+
+
+@pytest.mark.parametrize("field", ["pv", "wi", "demand"])
+@pytest.mark.parametrize("literal", ["9999999.99999", "-9999999.99999", "1.1234500"])
+def test_his_wlk_cal_within_silver_decimal_passes(field: str, literal: str) -> None:
+    row = validate_rows(decode_json(with_first_his_wlk_cal(field, literal), "PSE"), HisWlkCalRow)[0]
+
+    assert str(getattr(row, field)) == literal
+
+
+@pytest.mark.parametrize("field", ["pv", "wi", "demand"])
+@pytest.mark.parametrize(
+    ("literal", "reason"),
+    [
+        ("1.123456", "no more than 5 decimal places"),
+        ("10000000.00000", "no more than 7 digits before the decimal point"),
+    ],
+)
+def test_his_wlk_cal_outside_silver_decimal_raises(field: str, literal: str, reason: str) -> None:
+    payload = decode_json(with_first_his_wlk_cal(field, literal), "PSE")
+
+    with pytest.raises(SourceSchemaError, match=field) as excinfo:
+        validate_rows(payload, HisWlkCalRow)
+
+    assert "row 0" in str(excinfo.value)
+    assert reason in str(excinfo.value)
+
+
 USED_FIELDS: list[tuple[str, type[PseRow], str]] = [
     *(("rce-pln_2026-10-15.json", RcePlnRow, f) for f in ("rce_pln", "dtime_utc", "business_date")),
     *(

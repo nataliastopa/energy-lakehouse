@@ -55,6 +55,7 @@ class HisWlkCalRow(PseRow):
         }
     )
 
-    pv: Decimal
-    wi: Decimal
-    demand: Decimal
+    # Silver stores decimal(12,5) and Spark would round extra decimals silently (ADR 0018).
+    pv: Annotated[Decimal, Field(max_digits=12, decimal_places=5)]
+    wi: Annotated[Decimal, Field(max_digits=12, decimal_places=5)]
+    demand: Annotated[Decimal, Field(max_digits=12, decimal_places=5)]
