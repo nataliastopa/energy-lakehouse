@@ -15,13 +15,15 @@ DATED_REPORTS = frozenset({(PSE, "rce-pln"), (PSE, "his-wlk-cal"), (IMGW, SYNOP)
 UNDATED_REPORTS = frozenset({(IMGW, "synop_archive")})
 BRONZE = "bronze"
 SILVER = "silver"
-LAYERS = (BRONZE, SILVER)
-# silver-{env} reads only bronze rce-pln (ADR 0014), over the dates its bronze run covers.
+GOLD = "gold"
+LAYERS = (BRONZE, SILVER, GOLD)
+# silver-{env} reads only bronze rce-pln (ADR 0014), over the dates its bronze run covers;
+# gold-{env} runs right after it in the same chain (ADR 0013, amendment 2026-11-09: gold).
 SILVER_REPORTS = frozenset({(PSE, "rce-pln")})
 
 
 @dataclass(frozen=True)
-class BronzeRequest:
+class JobRequest:
     source: str
     report: str
     # Business dates for PSE, UTC days for IMGW synop; both ends included.
@@ -29,10 +31,10 @@ class BronzeRequest:
     to_date: date | None
 
 
-def build_scheduled_request(source: str, report: str, run_time: datetime) -> BronzeRequest:
+def build_scheduled_request(source: str, report: str, run_time: datetime) -> JobRequest:
     _check_known(source, report)
     if (source, report) in UNDATED_REPORTS:
-        return BronzeRequest(source, report, None, None)
+        return JobRequest(source, report, None, None)
     if source == PSE:
         # The partition the ingest run at 16:00 the same Warsaw day stored (ADR 0007).
         end = compute_business_date(report, run_time)
@@ -42,12 +44,12 @@ def build_scheduled_request(source: str, report: str, run_time: datetime) -> Bro
             msg = f"expected a timezone-aware datetime, got {run_time!r}"
             raise ValueError(msg)
         end = run_time.astimezone(UTC).date()
-    return BronzeRequest(source, report, end - LOOKBACK, end)
+    return JobRequest(source, report, end - LOOKBACK, end)
 
 
 def build_manual_request(
     source: str, report: str, from_date: date | None, to_date: date | None
-) -> BronzeRequest:
+) -> JobRequest:
     _check_known(source, report)
     if (source, report) in UNDATED_REPORTS:
         if from_date is not None or to_date is not None:
@@ -59,7 +61,7 @@ def build_manual_request(
     elif from_date > to_date:
         msg = f"--from-date {from_date} is after --to-date {to_date}"
         raise ValueError(msg)
-    return BronzeRequest(source, report, from_date, to_date)
+    return JobRequest(source, report, from_date, to_date)
 
 
 def _check_known(source: str, report: str) -> None:
@@ -70,7 +72,7 @@ def _check_known(source: str, report: str) -> None:
 
 
 def check_layer(layer: str, source: str, report: str) -> None:
-    if layer == SILVER and (source, report) not in SILVER_REPORTS:
+    if layer in (SILVER, GOLD) and (source, report) not in SILVER_REPORTS:
         valid = ", ".join(f"{s}/{r}" for s, r in sorted(SILVER_REPORTS))
-        msg = f"layer silver has no job for {source}/{report}, expected one of {valid}"
+        msg = f"layer {layer} has no job for {source}/{report}, expected one of {valid}"
         raise ValueError(msg)

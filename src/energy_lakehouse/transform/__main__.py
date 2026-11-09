@@ -9,9 +9,10 @@ from energy_lakehouse.settings import load_settings
 from energy_lakehouse.timeutils import parse_iso_date, parse_iso_utc_datetime
 from energy_lakehouse.transform.schedule import (
     BRONZE,
+    GOLD,
     LAYERS,
     SILVER,
-    BronzeRequest,
+    JobRequest,
     build_manual_request,
     build_scheduled_request,
     check_layer,
@@ -20,11 +21,13 @@ from energy_lakehouse.transform.trigger import (
     JobsClient,
     create_jobs_client,
     run_bronze,
+    run_gold,
     run_silver,
 )
 
 SCHEDULED_COMMAND = "scheduled"
 MANUAL_COMMAND = "manual"
+RUNNERS = {BRONZE: run_bronze, SILVER: run_silver, GOLD: run_gold}
 
 
 def _parse_date(value: str) -> date:
@@ -42,10 +45,10 @@ def _parse_run_time(value: str) -> str:
     return value
 
 
-def parse_args(argv: Sequence[str] | None) -> tuple[str, BronzeRequest]:
+def parse_args(argv: Sequence[str] | None) -> tuple[str, JobRequest]:
     parser = argparse.ArgumentParser(
         prog="python -m energy_lakehouse.transform",
-        description="Run the bronze or silver Databricks job for one source report and wait.",
+        description="Run the bronze, silver or gold Databricks job for one source report and wait.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     # Airflow passes data_interval_end and nothing else; the range is derived here (ADR 0013).
@@ -63,7 +66,8 @@ def parse_args(argv: Sequence[str] | None) -> tuple[str, BronzeRequest]:
     manual.add_argument("--from-date", type=_parse_date, help="YYYY-MM-DD, included")
     manual.add_argument("--to-date", type=_parse_date, help="YYYY-MM-DD, included")
     for command in (scheduled, manual):
-        # Silver takes the dates the bronze run of the same report covers (ADR 0013, amendment).
+        # Silver takes the dates the bronze run of the same report covers; gold takes none
+        # (ADR 0013, amendments).
         command.add_argument(
             "--layer", choices=LAYERS, default=BRONZE, help="job to run, default bronze"
         )
@@ -90,8 +94,7 @@ def main(argv: Sequence[str] | None = None, *, jobs: JobsClient | None = None) -
         settings = load_settings()
         if jobs is None:
             jobs = create_jobs_client(settings.databricks_profile)
-        run = run_silver if layer == SILVER else run_bronze
-        run(jobs, settings.environment, request)
+        RUNNERS[layer](jobs, settings.environment, request)
     except EnergyLakehouseError as err:
         # A caller reading stderr gets exactly one line.
         sys.stderr.write(f"error: {' '.join(str(err).split())}\n")

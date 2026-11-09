@@ -9,7 +9,7 @@ from databricks.sdk.service.jobs import BaseJob, Run, RunResultState
 
 from energy_lakehouse.errors import JobRunError
 from energy_lakehouse.raw_layout import Environment
-from energy_lakehouse.transform.schedule import BronzeRequest
+from energy_lakehouse.transform.schedule import JobRequest
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,11 @@ def build_silver_job_name(environment: Environment) -> str:
     return f"silver-{environment}"
 
 
-def build_job_parameters(request: BronzeRequest) -> dict[str, str]:
+def build_gold_job_name(environment: Environment) -> str:
+    return f"gold-{environment}"
+
+
+def build_job_parameters(request: JobRequest) -> dict[str, str]:
     # The bundle declares every parameter; an empty one means "not given" (resources/bronze.yml).
     return {
         "source": request.source,
@@ -55,7 +59,7 @@ def build_job_parameters(request: BronzeRequest) -> dict[str, str]:
     }
 
 
-def build_silver_job_parameters(job_name: str, request: BronzeRequest) -> dict[str, str]:
+def build_silver_job_parameters(job_name: str, request: JobRequest) -> dict[str, str]:
     # resources/silver.yml declares only the date range; the silver job rejects an empty one.
     if request.from_date is None or request.to_date is None:
         msg = f"{job_name} requires from_date and to_date, got {request}"
@@ -63,18 +67,23 @@ def build_silver_job_parameters(job_name: str, request: BronzeRequest) -> dict[s
     return {"from_date": request.from_date.isoformat(), "to_date": request.to_date.isoformat()}
 
 
-def run_bronze(jobs: JobsClient, environment: Environment, request: BronzeRequest) -> int:
+def run_bronze(jobs: JobsClient, environment: Environment, request: JobRequest) -> int:
     return _run_job(jobs, build_job_name(environment), build_job_parameters(request), request)
 
 
-def run_silver(jobs: JobsClient, environment: Environment, request: BronzeRequest) -> int:
+def run_silver(jobs: JobsClient, environment: Environment, request: JobRequest) -> int:
     job_name = build_silver_job_name(environment)
     parameters = build_silver_job_parameters(job_name, request)
     return _run_job(jobs, job_name, parameters, request)
 
 
+def run_gold(jobs: JobsClient, environment: Environment, request: JobRequest) -> int:
+    # resources/gold.yml declares no parameters: dbt builds every gold model on each run.
+    return _run_job(jobs, build_gold_job_name(environment), None, request)
+
+
 def _run_job(
-    jobs: JobsClient, job_name: str, job_parameters: dict[str, str], request: BronzeRequest
+    jobs: JobsClient, job_name: str, job_parameters: dict[str, str] | None, request: JobRequest
 ) -> int:
     waiter = jobs.run_now(_find_job_id(jobs, job_name), job_parameters=job_parameters)
     run_id = waiter.run_id
@@ -112,7 +121,7 @@ def _find_job_id(jobs: JobsClient, name: str) -> int:
     return job_ids[0]
 
 
-def _describe_run(run_id: int, request: BronzeRequest) -> str:
+def _describe_run(run_id: int, request: JobRequest) -> str:
     if request.from_date is None or request.to_date is None:
         partition = "all"
     else:

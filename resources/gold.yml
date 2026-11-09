@@ -2,6 +2,11 @@ resources:
   jobs:
     gold:
       name: gold-${bundle.target}
+      # Airflow starts and watches runs as the ingest principal, as for bronze and silver
+      # (ADR 0013).
+      permissions:
+        - level: CAN_MANAGE_RUN
+          service_principal_name: ${var.ingest_service_principal}
       tasks:
         - task_key: dbt
           environment_key: default

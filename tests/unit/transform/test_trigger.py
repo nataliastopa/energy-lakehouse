@@ -6,11 +6,11 @@ from databricks.sdk.errors import OperationFailed, OperationTimeout
 from databricks.sdk.service.jobs import BaseJob, RunResultState
 
 from energy_lakehouse.errors import JobRunError
-from energy_lakehouse.transform.schedule import BronzeRequest
-from energy_lakehouse.transform.trigger import WAIT_TIMEOUT, run_bronze, run_silver
+from energy_lakehouse.transform.schedule import JobRequest
+from energy_lakehouse.transform.trigger import WAIT_TIMEOUT, run_bronze, run_gold, run_silver
 
-PSE = BronzeRequest("pse", "rce-pln", date(2026, 10, 31), date(2026, 11, 7))
-ARCHIVE = BronzeRequest("imgw", "synop_archive", None, None)
+PSE = JobRequest("pse", "rce-pln", date(2026, 10, 31), date(2026, 11, 7))
+ARCHIVE = JobRequest("imgw", "synop_archive", None, None)
 IDENTITY = "run_id=7001 source=pse report=rce-pln partition=2026-10-31..2026-11-07"
 
 
@@ -153,3 +153,53 @@ def test_silver_rejects_an_undated_request(jobs) -> None:
         run_silver(jobs, "dev", ARCHIVE)
 
     assert jobs.listed_names == []
+
+
+def test_gold_starts_its_job_without_parameters(jobs, caplog) -> None:
+    caplog.set_level(logging.INFO)
+
+    assert run_gold(jobs, "dev", PSE) == 7001
+
+    assert jobs.listed_names == ["gold-dev"]
+    # resources/gold.yml declares no job parameters.
+    assert jobs.started == [(42, None)]
+    assert jobs.waiters[0].timeouts == [WAIT_TIMEOUT]
+    assert jobs.cancelled == []
+    assert f"gold-dev succeeded: {IDENTITY}" in caplog.messages
+
+
+def test_gold_timeout_cancels_the_run_and_fails(jobs) -> None:
+    jobs.outcome = OperationTimeout("timed out")
+
+    with pytest.raises(JobRunError, match="gold-dev run 7001 not finished after 0:15:00"):
+        run_gold(jobs, "dev", PSE)
+
+    assert jobs.cancelled == [7001]
+
+
+@pytest.mark.parametrize("result_state", [RunResultState.FAILED, RunResultState.CANCELED, None])
+def test_gold_any_result_but_success_fails(build_run, jobs, result_state) -> None:
+    jobs.outcome = build_run(result_state, "Task dbt failed")
+
+    with pytest.raises(JobRunError, match=r"gold-dev run 7001 ended with result .*Task dbt failed"):
+        run_gold(jobs, "dev", PSE)
+
+    assert jobs.cancelled == []
+
+
+def test_gold_internal_error_fails_without_cancel(jobs) -> None:
+    jobs.outcome = OperationFailed("failed to reach TERMINATED or SKIPPED, got INTERNAL_ERROR")
+
+    with pytest.raises(JobRunError, match=r"gold-dev run 7001 failed: .*INTERNAL_ERROR"):
+        run_gold(jobs, "dev", PSE)
+
+    assert jobs.cancelled == []
+
+
+def test_gold_job_must_be_found_exactly_once(jobs) -> None:
+    jobs.jobs = [BaseJob(job_id=1), BaseJob(job_id=2)]
+
+    with pytest.raises(JobRunError, match="expected one job named gold-prod, found 2"):
+        run_gold(jobs, "prod", PSE)
+
+    assert jobs.started == []

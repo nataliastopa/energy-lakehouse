@@ -35,8 +35,8 @@ energy-lakehouse/
 │   │   ├── ingest_pse.py             # rce_pln and his_wlk_cal, 16:00 Europe/Warsaw, catchup from go-live
 │   │   ├── ingest_imgw.py            # synop, every 15 minutes
 │   │   ├── ingest_imgw_archive.py    # archive, 16:00 Europe/Warsaw
-│   │   ├── transform.py              # bronze-{env} per report and silver-{env} after rce_pln, in sequence,
-│   │   │                             # 16:30 Europe/Warsaw, paused at creation
+│   │   ├── transform.py              # bronze-{env} per report, silver-{env} and gold-{env} after rce_pln,
+│   │   │                             # in sequence, 16:30 Europe/Warsaw, paused at creation
 │   │   └── snapshot_reference.py     # (planned)
 │   └── tests/                        # DAG tests (unittest) run by make airflow-test inside the image
 ├── dbt/                              # gold, run by the gold-{env} job (ADR 0015)
@@ -71,7 +71,8 @@ energy-lakehouse/
 │   ├── bronze.yml                    # serverless wheel task bronze-{target}: raw runs of any report;
 │   │                                 # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
 │   ├── gold.yml                      # dbt task gold-{target}: dbt deps, dbt build on the SQL
-│   │                                 # warehouse; dbt-databricks pinned with the Makefile (ADR 0015)
+│   │                                 # warehouse; dbt-databricks pinned with the Makefile (ADR 0015);
+│   │                                 # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
 │   └── silver.yml                    # serverless wheel task silver-{target}: rce-pln business dates;
 │                                     # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
 ├── src/energy_lakehouse/
@@ -108,10 +109,10 @@ energy-lakehouse/
 │   │           └── schedule.py       # monthly files expected at a run time, tolerated 404s (ADR 0007)
 │   ├── transform/
 │   │   ├── __main__.py               # CLI: python -m energy_lakehouse.transform scheduled <source> <report> <run_time>
-│   │   │                             # | manual <source> <report> [--from-date --to-date]; [--layer bronze|silver]
+│   │   │                             # | manual <source> <report> [--from-date --to-date]; [--layer bronze|silver|gold]
 │   │   ├── schedule.py               # bronze date range of a scheduled run, 7-day lookback (ADR 0012);
-│   │   │                             # the reports a silver job reads
-│   │   └── trigger.py                # run bronze-{env} or silver-{env} by name with the Databricks SDK, wait,
+│   │   │                             # the reports the silver and gold jobs accept
+│   │   └── trigger.py                # run bronze-{env}, silver-{env} or gold-{env} by name with the SDK, wait,
 │   │                                 # cancel on timeout
 │   └── spark/
 │       ├── schemas.py                # StructType for every table and parsed source page

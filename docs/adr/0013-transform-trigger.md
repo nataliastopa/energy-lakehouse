@@ -138,3 +138,20 @@ image needs a rebuild before the venv has the new module.
   16:48:14 to 16:49:36 Europe/Warsaw), and over all 876 dates a few minutes. 8 dates fit in the
   15-minute wait.
 - B6. As in Consequences, the Airflow image needs a rebuild before the new task can run.
+
+### 2026-11-09: gold (#74)
+
+- C1. `transform` gets a sixth task, `gold`, directly after `silver_energy_price`:
+  `rce_pln >> silver_energy_price >> gold >> his_wlk_cal >> synop >> synop_archive`. The gold
+  marts read silver `energy_price` (ADR 0015), so gold runs once that table is refreshed.
+- C2. `--layer gold` follows B2: accepted only for `pse/rce-pln` (exit code 2 otherwise). The
+  task runs `scheduled pse rce-pln <run_time> --layer gold`; the range appears only in the log
+  line, the job gets none.
+- C3. Gold is found by exact name `gold-{environment}` and started without job parameters:
+  `resources/gold.yml` declares none. The wait, the cancel on timeout and "success only on
+  `SUCCESS`" are the same code path as bronze and silver (decision 1). The request type is
+  renamed `BronzeRequest` to `JobRequest`, since it now serves three layers.
+- C4. `resources/gold.yml` grants the ingest principal `CAN_MANAGE_RUN`, as decision 2 does for
+  bronze.
+- C5. Duration: on dev, a `gold-dev` run took about 1-2 minutes, which fits the 15-minute wait.
+- C6. As in Consequences, the Airflow image needs a rebuild before the new task can run.

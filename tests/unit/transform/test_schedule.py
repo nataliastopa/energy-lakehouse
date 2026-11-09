@@ -4,7 +4,7 @@ import pytest
 
 from energy_lakehouse.timeutils import WARSAW
 from energy_lakehouse.transform.schedule import (
-    BronzeRequest,
+    JobRequest,
     build_manual_request,
     build_scheduled_request,
     check_layer,
@@ -28,7 +28,7 @@ SPRING_FORWARD = datetime(2026, 3, 29, 14, 30, tzinfo=UTC)
     ],
 )
 def test_pse_ends_at_business_date_of_the_ingest_run(run_time, report, from_date, to_date) -> None:
-    assert build_scheduled_request("pse", report, run_time) == BronzeRequest(
+    assert build_scheduled_request("pse", report, run_time) == JobRequest(
         "pse", report, from_date, to_date
     )
 
@@ -42,13 +42,13 @@ def test_lookback_covers_eight_dates_both_ends_included() -> None:
 
 def test_pse_range_crosses_the_year() -> None:
     run_time = datetime(2027, 1, 1, 15, 30, tzinfo=UTC)
-    assert build_scheduled_request("pse", "rce-pln", run_time) == BronzeRequest(
+    assert build_scheduled_request("pse", "rce-pln", run_time) == JobRequest(
         "pse", "rce-pln", date(2026, 12, 26), date(2027, 1, 2)
     )
 
 
 def test_synop_ends_at_the_utc_date_of_the_run() -> None:
-    assert build_scheduled_request("imgw", "synop", WINTER) == BronzeRequest(
+    assert build_scheduled_request("imgw", "synop", WINTER) == JobRequest(
         "imgw", "synop", date(2026, 10, 30), date(2026, 11, 6)
     )
 
@@ -60,7 +60,7 @@ def test_synop_uses_the_utc_date_not_the_warsaw_date() -> None:
 
 
 def test_archive_takes_no_dates() -> None:
-    assert build_scheduled_request("imgw", "synop_archive", WINTER) == BronzeRequest(
+    assert build_scheduled_request("imgw", "synop_archive", WINTER) == JobRequest(
         "imgw", "synop_archive", None, None
     )
 
@@ -79,11 +79,11 @@ def test_scheduled_rejects_unknown_report() -> None:
 def test_manual_dated_report() -> None:
     assert build_manual_request(
         "imgw", "synop", date(2026, 11, 1), date(2026, 11, 1)
-    ) == BronzeRequest("imgw", "synop", date(2026, 11, 1), date(2026, 11, 1))
+    ) == JobRequest("imgw", "synop", date(2026, 11, 1), date(2026, 11, 1))
 
 
 def test_manual_archive_without_dates() -> None:
-    assert build_manual_request("imgw", "synop_archive", None, None) == BronzeRequest(
+    assert build_manual_request("imgw", "synop_archive", None, None) == JobRequest(
         "imgw", "synop_archive", None, None
     )
 
@@ -109,6 +109,7 @@ def test_manual_rejects_invalid_requests(source, report, from_date, to_date, mes
         ("bronze", "pse", "rce-pln"),
         ("bronze", "imgw", "synop_archive"),
         ("silver", "pse", "rce-pln"),
+        ("gold", "pse", "rce-pln"),
     ],
 )
 def test_check_layer_accepts(layer, source, report) -> None:
@@ -119,6 +120,7 @@ def test_check_layer_accepts(layer, source, report) -> None:
     ("source", "report"),
     [("pse", "his-wlk-cal"), ("imgw", "synop"), ("imgw", "synop_archive")],
 )
-def test_silver_layer_takes_only_rce_pln(source, report) -> None:
-    with pytest.raises(ValueError, match=f"layer silver has no job for {source}/{report}"):
-        check_layer("silver", source, report)
+@pytest.mark.parametrize("layer", ["silver", "gold"])
+def test_silver_and_gold_layers_take_only_rce_pln(layer, source, report) -> None:
+    with pytest.raises(ValueError, match=f"layer {layer} has no job for {source}/{report}"):
+        check_layer(layer, source, report)
