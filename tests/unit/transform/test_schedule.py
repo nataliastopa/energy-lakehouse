@@ -109,6 +109,7 @@ def test_manual_rejects_invalid_requests(source, report, from_date, to_date, mes
         ("bronze", "pse", "rce-pln"),
         ("bronze", "imgw", "synop_archive"),
         ("silver", "pse", "rce-pln"),
+        ("silver", "pse", "his-wlk-cal"),
         ("gold", "pse", "rce-pln"),
     ],
 )
@@ -116,11 +117,16 @@ def test_check_layer_accepts(layer, source, report) -> None:
     check_layer(layer, source, report)
 
 
+@pytest.mark.parametrize(("source", "report"), [("imgw", "synop"), ("imgw", "synop_archive")])
+def test_silver_layer_takes_only_pse_reports(source, report) -> None:
+    with pytest.raises(ValueError, match=f"layer silver has no job for {source}/{report}"):
+        check_layer("silver", source, report)
+
+
 @pytest.mark.parametrize(
     ("source", "report"),
     [("pse", "his-wlk-cal"), ("imgw", "synop"), ("imgw", "synop_archive")],
 )
-@pytest.mark.parametrize("layer", ["silver", "gold"])
-def test_silver_and_gold_layers_take_only_rce_pln(layer, source, report) -> None:
-    with pytest.raises(ValueError, match=f"layer {layer} has no job for {source}/{report}"):
-        check_layer(layer, source, report)
+def test_gold_layer_takes_only_rce_pln(source, report) -> None:
+    with pytest.raises(ValueError, match=f"layer gold has no job for {source}/{report}"):
+        check_layer("gold", source, report)

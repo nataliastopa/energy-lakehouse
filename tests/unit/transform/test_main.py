@@ -41,7 +41,29 @@ def test_scheduled_silver_gets_the_bronze_rce_pln_dates(jobs) -> None:
     assert main(argv, jobs=jobs) == 0
 
     assert jobs.listed_names == ["silver-dev"]
-    assert jobs.started[0][1] == {"from_date": "2026-10-31", "to_date": "2026-11-07"}
+    assert jobs.started[0][1] == {
+        "report": "rce-pln",
+        "from_date": "2026-10-31",
+        "to_date": "2026-11-07",
+    }
+
+
+def test_scheduled_silver_his_wlk_cal_gets_the_bronze_his_wlk_cal_dates(jobs) -> None:
+    run_time = "2026-11-06T15:30:00Z"
+
+    assert main(["scheduled", "pse", "his-wlk-cal", run_time], jobs=jobs) == 0
+    assert main(["scheduled", "pse", "his-wlk-cal", run_time, "--layer", "silver"], jobs=jobs) == 0
+
+    assert jobs.listed_names == ["bronze-dev", "silver-dev"]
+    bronze, silver = (parameters for _, parameters in jobs.started)
+    assert bronze is not None
+    assert silver == {
+        "report": "his-wlk-cal",
+        "from_date": bronze["from_date"],
+        "to_date": bronze["to_date"],
+    }
+    assert silver["from_date"] == "2026-10-29"
+    assert silver["to_date"] == "2026-11-05"
 
 
 def test_manual_silver_passes_the_given_dates(jobs) -> None:
@@ -50,7 +72,11 @@ def test_manual_silver_passes_the_given_dates(jobs) -> None:
     assert main([*argv, "--layer", "silver"], jobs=jobs) == 0
 
     assert jobs.listed_names == ["silver-dev"]
-    assert jobs.started[0][1] == {"from_date": "2024-06-14", "to_date": "2026-11-06"}
+    assert jobs.started[0][1] == {
+        "report": "rce-pln",
+        "from_date": "2024-06-14",
+        "to_date": "2026-11-06",
+    }
 
 
 def test_scheduled_gold_starts_its_job_without_parameters(jobs) -> None:
@@ -128,9 +154,10 @@ def test_missing_settings_return_one_before_any_call(jobs, monkeypatch, capsys) 
         ["manual", "imgw", "synop_archive", "--from-date", "2026-11-01"],
         ["manual", "imgw", "archive"],
         ["scheduled", "imgw", "synop", "2026-11-06T15:30:00Z", "--layer", "silver"],
-        ["scheduled", "pse", "his-wlk-cal", "2026-11-06T15:30:00Z", "--layer", "silver"],
+        ["scheduled", "imgw", "synop_archive", "2026-11-06T15:30:00Z", "--layer", "silver"],
         ["manual", "imgw", "synop_archive", "--layer", "silver"],
         ["manual", "pse", "rce-pln", "--layer", "silver"],
+        ["manual", "pse", "his-wlk-cal", "--from-date", "2026-11-01", "--layer", "silver"],
         ["scheduled", "imgw", "synop", "2026-11-06T15:30:00Z", "--layer", "gold"],
         ["scheduled", "pse", "his-wlk-cal", "2026-11-06T15:30:00Z", "--layer", "gold"],
         ["scheduled", "imgw", "synop_archive", "2026-11-06T15:30:00Z", "--layer", "gold"],

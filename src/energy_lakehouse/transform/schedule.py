@@ -17,9 +17,13 @@ BRONZE = "bronze"
 SILVER = "silver"
 GOLD = "gold"
 LAYERS = (BRONZE, SILVER, GOLD)
-# silver-{env} reads only bronze rce-pln (ADR 0014), over the dates its bronze run covers;
-# gold-{env} runs right after it in the same chain (ADR 0013, amendment 2026-11-09: gold).
-SILVER_REPORTS = frozenset({(PSE, "rce-pln")})
+# silver-{env} loads energy_price from rce-pln (ADR 0014) or grid_generation from his-wlk-cal
+# (ADR 0018), over the dates the bronze run of the same report covers. gold-{env} takes no
+# report; it is triggered once, under rce-pln (ADR 0013, amendments 2026-11-09).
+LAYER_REPORTS = {
+    SILVER: frozenset({(PSE, "rce-pln"), (PSE, "his-wlk-cal")}),
+    GOLD: frozenset({(PSE, "rce-pln")}),
+}
 
 
 @dataclass(frozen=True)
@@ -72,7 +76,8 @@ def _check_known(source: str, report: str) -> None:
 
 
 def check_layer(layer: str, source: str, report: str) -> None:
-    if layer in (SILVER, GOLD) and (source, report) not in SILVER_REPORTS:
-        valid = ", ".join(f"{s}/{r}" for s, r in sorted(SILVER_REPORTS))
+    reports = LAYER_REPORTS.get(layer)
+    if reports is not None and (source, report) not in reports:
+        valid = ", ".join(f"{s}/{r}" for s, r in sorted(reports))
         msg = f"layer {layer} has no job for {source}/{report}, expected one of {valid}"
         raise ValueError(msg)

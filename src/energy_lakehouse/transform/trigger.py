@@ -60,11 +60,16 @@ def build_job_parameters(request: JobRequest) -> dict[str, str]:
 
 
 def build_silver_job_parameters(job_name: str, request: JobRequest) -> dict[str, str]:
-    # resources/silver.yml declares only the date range; the silver job rejects an empty one.
+    # resources/silver.yml declares the report and the date range; the silver job rejects an
+    # empty range.
     if request.from_date is None or request.to_date is None:
         msg = f"{job_name} requires from_date and to_date, got {request}"
         raise ValueError(msg)
-    return {"from_date": request.from_date.isoformat(), "to_date": request.to_date.isoformat()}
+    return {
+        "report": request.report,
+        "from_date": request.from_date.isoformat(),
+        "to_date": request.to_date.isoformat(),
+    }
 
 
 def run_bronze(jobs: JobsClient, environment: Environment, request: JobRequest) -> int:

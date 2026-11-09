@@ -155,3 +155,23 @@ image needs a rebuild before the venv has the new module.
   bronze.
 - C5. Duration: on dev, a `gold-dev` run took about 1-2 minutes, which fits the 15-minute wait.
 - C6. As in Consequences, the Airflow image needs a rebuild before the new task can run.
+
+### 2026-11-09: silver grid generation (#82)
+
+- D1. `transform` gets a seventh task, `silver_grid_generation`, directly after `his_wlk_cal`, and
+  `gold` moves after it:
+  `rce_pln >> silver_energy_price >> his_wlk_cal >> silver_grid_generation >> gold >> synop >>
+  synop_archive`. Gold runs once both silver tables (`energy_price`, `grid_generation`) are
+  refreshed, so the gold models that will read grid data see the same run's silver. The chain stays
+  sequential because of the Free Edition quota.
+- D2. `--layer silver` is accepted for `pse/rce-pln` and `pse/his-wlk-cal`; `--layer gold` stays
+  `pse/rce-pln` only; other reports still exit with code 2. The task runs
+  `scheduled pse his-wlk-cal <run_time> --layer silver`: the range is the one
+  `build_scheduled_request` gives the bronze `his-wlk-cal` task for that run time, 8 business
+  dates, with no second calculation (as B2).
+- D3. `silver-{env}` is now started with `report`, `from_date` and `to_date`. `report` comes from
+  the request (`rce-pln` or `his-wlk-cal`), not from a constant; the job parameter declared in
+  `resources/silver.yml` (ADR 0018, decision 4) selects the table. B3 is superseded on this point;
+  the wait, cancel and success rule are unchanged.
+- D4. No new permission: the ingest principal already has `CAN_MANAGE_RUN` on `silver-{env}` (B4).
+- D5. As in Consequences, the Airflow image needs a rebuild before the new task can run.

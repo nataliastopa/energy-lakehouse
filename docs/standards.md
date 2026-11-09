@@ -35,8 +35,9 @@ energy-lakehouse/
 │   │   ├── ingest_pse.py             # rce_pln and his_wlk_cal, 16:00 Europe/Warsaw, catchup from go-live
 │   │   ├── ingest_imgw.py            # synop, every 15 minutes
 │   │   ├── ingest_imgw_archive.py    # archive, 16:00 Europe/Warsaw
-│   │   ├── transform.py              # bronze-{env} per report, silver-{env} and gold-{env} after rce_pln,
-│   │   │                             # in sequence, 16:30 Europe/Warsaw, paused at creation
+│   │   ├── transform.py              # bronze-{env} per report, silver-{env} after rce_pln and after
+│   │   │                             # his_wlk_cal, then gold-{env}, in sequence, 16:30 Europe/Warsaw,
+│   │   │                             # paused at creation
 │   │   └── snapshot_reference.py     # (planned)
 │   └── tests/                        # DAG tests (unittest) run by make airflow-test inside the image
 ├── dashboards/                       # AI/BI dashboard on gold, deployed with the bundle (ADR 0017)
@@ -118,8 +119,8 @@ energy-lakehouse/
 │   │   │                             # | manual <source> <report> [--from-date --to-date]; [--layer bronze|silver|gold]
 │   │   ├── schedule.py               # bronze date range of a scheduled run, 7-day lookback (ADR 0012);
 │   │   │                             # the reports the silver and gold jobs accept
-│   │   └── trigger.py                # run bronze-{env}, silver-{env} or gold-{env} by name with the SDK, wait,
-│   │                                 # cancel on timeout
+│   │   └── trigger.py                # run bronze-{env}, silver-{env} (with the report) or gold-{env} by name
+│   │                                 # with the SDK, wait, cancel on timeout
 │   └── spark/
 │       ├── schemas.py                # StructType for every table and parsed source page
 │       ├── bronze.py                 # (file_path, body) to bronze rows; key parsed from the path

@@ -128,3 +128,11 @@ Dev runs of `silver-dev` from this branch (Decision 6):
   `pv_generation_mw` 0.0. All have at most 5 integer digits, well inside `decimal(12,5)`.
 - Regression: the silver job without the `report` parameter (default `rce-pln`) for
   2026-11-03..2026-11-10 added 0 rows to `energy_price`, 84484 in total.
+
+### 2026-11-09: scheduled by the transform DAG (#82)
+
+- In Decision 4, the statement that the transform trigger sends no report is superseded: the
+  trigger now always sends `report`, from the request. The rest of Decision 4 stands.
+- The Consequences line that no DAG runs grid generation yet is superseded: the `transform` DAG
+  runs `silver_grid_generation` after `his_wlk_cal` (ADR 0013, amendment 2026-11-09: silver grid
+  generation (#82)).

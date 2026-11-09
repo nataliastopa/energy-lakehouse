@@ -119,15 +119,28 @@ def test_job_must_be_found_exactly_once(jobs, found, count) -> None:
     assert jobs.started == []
 
 
-def test_silver_starts_its_job_with_only_the_dates(jobs, caplog) -> None:
+def test_silver_starts_its_job_with_the_report_and_dates(jobs, caplog) -> None:
     caplog.set_level(logging.INFO)
 
     assert run_silver(jobs, "dev", PSE) == 7001
 
     assert jobs.listed_names == ["silver-dev"]
-    assert jobs.started == [(42, {"from_date": "2026-10-31", "to_date": "2026-11-07"})]
+    assert jobs.started == [
+        (42, {"report": "rce-pln", "from_date": "2026-10-31", "to_date": "2026-11-07"})
+    ]
     assert jobs.waiters[0].timeouts == [WAIT_TIMEOUT]
     assert f"silver-dev succeeded: {IDENTITY}" in caplog.messages
+
+
+def test_silver_passes_the_report_of_the_request(jobs) -> None:
+    request = JobRequest("pse", "his-wlk-cal", date(2026, 10, 29), date(2026, 11, 5))
+
+    run_silver(jobs, "prod", request)
+
+    assert jobs.listed_names == ["silver-prod"]
+    assert jobs.started == [
+        (42, {"report": "his-wlk-cal", "from_date": "2026-10-29", "to_date": "2026-11-05"})
+    ]
 
 
 def test_silver_timeout_cancels_the_run_and_fails(jobs) -> None:

@@ -86,7 +86,15 @@ class TestDagBag(unittest.TestCase):
 
     def test_transform_tasks_run_in_sequence(self):
         dag = get_dag("transform")
-        order = ["rce_pln", "silver_energy_price", "gold", "his_wlk_cal", "synop", "synop_archive"]
+        order = [
+            "rce_pln",
+            "silver_energy_price",
+            "his_wlk_cal",
+            "silver_grid_generation",
+            "gold",
+            "synop",
+            "synop_archive",
+        ]
         assert set(dag.task_ids) == set(order)
         assert dag.get_task(order[0]).upstream_task_ids == set()
         for upstream, downstream in pairwise(order):
@@ -186,6 +194,9 @@ class TestCommands(unittest.TestCase):
             )
         assert render("transform", "silver_energy_price", end) == (
             f"{TRANSFORM_CLI} scheduled pse rce-pln 2026-10-25T15:30:00Z --layer silver"
+        )
+        assert render("transform", "silver_grid_generation", end) == (
+            f"{TRANSFORM_CLI} scheduled pse his-wlk-cal 2026-10-25T15:30:00Z --layer silver"
         )
         assert render("transform", "gold", end) == (
             f"{TRANSFORM_CLI} scheduled pse rce-pln 2026-10-25T15:30:00Z --layer gold"

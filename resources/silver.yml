@@ -12,7 +12,7 @@ resources:
           default: ""
         - name: to_date
           default: ""
-        # rce-pln or his-wlk-cal (ADR 0018); the transform trigger sends no report.
+        # rce-pln or his-wlk-cal (ADR 0018); the transform trigger always sends it (ADR 0013).
         - name: report
           default: rce-pln
       tasks:
