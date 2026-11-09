@@ -124,3 +124,10 @@ First dev deploy and runs of `bronze_pse` (issue #57), Databricks CLI v1.23.0:
   on `dev_bronze` and `dev_silver`, for checking job results on dev; prod gets no such grant.
 
 The fallback (jobs run as the deploying admin) is not needed.
+
+### 2026-11-09: SQL access for the gold job
+
+The gold job's dbt task opens a session on the SQL warehouse, which `workspace_access` alone does
+not allow (HTTP 403 on `OpenSession`). The transform principal also gets
+`databricks_sql_access`; details in [ADR 0015](0015-dbt-on-databricks.md), amendment of
+2026-11-09.

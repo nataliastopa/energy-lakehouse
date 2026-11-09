@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+  - name: pse
+    description: PSE data in the silver layer, written by the silver-{env} Spark job (ADR 0014).
+    schema: "{{ var('environment') }}_silver"
+    tables:
+      - name: energy_price
+        description: One RCE price per 15-minute period, from the latest PSE publication per business date.

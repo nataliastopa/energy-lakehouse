@@ -39,22 +39,23 @@ energy-lakehouse/
 │   │   │                             # 16:30 Europe/Warsaw, paused at creation
 │   │   └── snapshot_reference.py     # (planned)
 │   └── tests/                        # DAG tests (unittest) run by make airflow-test inside the image
-├── dbt/                              # (planned)
-│   ├── dbt_project.yml
+├── dbt/                              # gold, run by the gold-{env} job (ADR 0015)
+│   ├── dbt_project.yml               # var environment selects {environment}_silver; no default
 │   ├── packages.yml                  # dbt_utils, dbt_expectations, versions pinned
-│   ├── profiles.yml                  # env_var() only, no secrets
+│   ├── package-lock.yml              # written by dbt deps, pins transitive packages
+│   ├── profiles.yml                  # local runs only; env_var() only, no secrets
 │   ├── models/
 │   │   ├── staging/
 │   │   │   ├── pse/                  # _pse__sources.yml, _pse__models.yml, stg_pse__*.sql
-│   │   │   └── imgw/                 # _imgw__sources.yml, _imgw__models.yml, stg_imgw__*.sql
-│   │   ├── intermediate/             # int_*.sql, _intermediate__models.yml
-│   │   └── marts/
+│   │   │   └── imgw/                 # (planned) _imgw__sources.yml, _imgw__models.yml, stg_imgw__*.sql
+│   │   ├── intermediate/             # (planned) int_*.sql, _intermediate__models.yml
+│   │   └── marts/                    # (planned)
 │   │       ├── core/                 # fct_*.sql, dim_*.sql, _core__models.yml
 │   │       └── analytics/            # mart_*.sql, _analytics__models.yml
-│   ├── seeds/                        # tariffs.csv, appliances.csv, _seeds.yml
-│   ├── snapshots/                    # snap_imgw__station.sql
-│   ├── macros/
-│   └── tests/                        # singular tests, e.g. assert_tariff_periods_do_not_overlap.sql
+│   ├── seeds/                        # (planned) tariffs.csv, appliances.csv, _seeds.yml
+│   ├── snapshots/                    # (planned) snap_imgw__station.sql
+│   ├── macros/                       # (planned)
+│   └── tests/                        # (planned) singular tests, e.g. assert_tariff_periods_do_not_overlap.sql
 ├── docs/
 │   ├── architecture.png              # (planned)
 │   ├── standards.md                  # this document
@@ -68,6 +69,8 @@ energy-lakehouse/
 ├── resources/                        # bundle job definitions (YAML), ADR 0011
 │   ├── bronze.yml                    # serverless wheel task bronze-{target}: raw runs of any report;
 │   │                                 # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
+│   ├── gold.yml                      # dbt task gold-{target}: dbt deps, dbt build on the SQL
+│   │                                 # warehouse; dbt-databricks pinned with the Makefile (ADR 0015)
 │   └── silver.yml                    # serverless wheel task silver-{target}: rce-pln business dates;
 │                                     # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
 ├── src/energy_lakehouse/
@@ -132,7 +135,7 @@ energy-lakehouse/
 ├── .gitignore
 ├── .pre-commit-config.yaml
 ├── .python-version
-├── .sqlfluff                         # (planned)
+├── .sqlfluff                         # Databricks dialect, jinja templater with dbt builtins
 ├── databricks.yml                    # bundle, dev target (prod after its service principal), ADR 0011
 ├── docker-compose.yml                # local Airflow, LocalExecutor (ADR 0007)
 ├── Makefile
@@ -340,7 +343,8 @@ exception needs an ADR with its reasoning before the code is written.
 - Databricks jobs: a bundle with the project wheel, deployed locally with
   `databricks bundle deploy -t {env}`; Terraform keeps schemas, volumes, service principals and
   grants ([ADR 0011](adr/0011-databricks-job-deployment.md)).
-- How dbt is deployed to prod will be decided in a future ADR.
+- dbt: the bundle job `gold-{env}`, a `dbt_task` on serverless with SQL on the warehouse,
+  deployed with the same `bundle deploy` ([ADR 0015](adr/0015-dbt-on-databricks.md)).
 
 ### Dependencies
 
@@ -455,14 +459,16 @@ Runs on every commit after `uv run pre-commit install`, and on all files in CI.
 - `terraform_fmt` and `terraform_validate`: formatting and validity of `infra/`. Validation
   initializes without a backend and with a read-only lock file, so it needs no credentials and fails
   if `.terraform.lock.hcl` is out of date.
-- `sqlfluff-lint` on `dbt/models/`. The dialect and style rules will be set in `.sqlfluff` when the
-  dbt project is added; until then the SQL conventions are not checked.
+- `sqlfluff-lint` on `dbt/models/`, with the dialect and style rules in `.sqlfluff`: lowercase
+  keywords, identifiers, functions, literals and types, 4-space indentation, trailing commas.
 - `ruff check`, `ruff format` and `mypy`, using the settings in `pyproject.toml`.
 
 ### [Makefile](../Makefile)
 
 - `make lint`: ruff check, ruff format check and mypy.
 - `make test`: pytest with the options from `pyproject.toml`.
+- `make dbt-parse`: `dbt deps` and `dbt parse` through `uvx` with the pinned `dbt-databricks`,
+  without a connection ([ADR 0015](adr/0015-dbt-on-databricks.md)).
 - `make tf-init`, `make tf-plan`, `make tf-apply`: the only way to plan and apply infrastructure,
   locally after `az login`. `tf-init` refuses to change the lock file.
 - `make airflow-build`, `make airflow-up`, `make airflow-down`: build, start and stop the local

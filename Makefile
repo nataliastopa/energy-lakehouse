@@ -1,7 +1,13 @@
 .PHONY: lint test tf-init tf-plan tf-apply airflow-build airflow-up airflow-down airflow-profile airflow-test \
-	airflow-backfill-pse airflow-backfill-pse-dry-run check-backfill-range
+	airflow-backfill-pse airflow-backfill-pse-dry-run check-backfill-range dbt-parse
 
 TF := terraform -chdir=infra/databricks
+
+# dbt runs from an ephemeral uvx environment, outside uv.lock (ADR 0015). Both versions change
+# together with the dbt-databricks and dbt-core pins in resources/gold.yml.
+DBT_DATABRICKS_VERSION := 1.12.8
+DBT_CORE_VERSION := 1.12.5
+DBT := uvx --from dbt-databricks==$(DBT_DATABRICKS_VERSION) --with dbt-core==$(DBT_CORE_VERSION) dbt
 
 # Pins local Spark tests to JDK 17 (ADR 0010) on macOS; on Linux CI setup-java sets JAVA_HOME.
 JDK17_HOME := $(shell /usr/libexec/java_home -v 17 2>/dev/null)
@@ -16,6 +22,13 @@ lint:
 
 test:
 	uv run pytest
+
+# Parse renders the profile but opens no connection, so placeholders stand in for the
+# credentials; deps downloads the packages from dbt Hub.
+dbt-parse:
+	cd dbt && DBT_HOST=parse.invalid DBT_HTTP_PATH=unused DBT_ACCESS_TOKEN=unused \
+		ENERGY_LAKEHOUSE_ENVIRONMENT=dev \
+		sh -c '$(DBT) deps --profiles-dir . && $(DBT) parse --profiles-dir . --vars "{environment: dev}"'
 
 # Local only, after az login; CI never touches the backend (ADR 0004).
 tf-init:

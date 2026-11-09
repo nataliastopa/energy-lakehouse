@@ -1,0 +1,27 @@
+resources:
+  jobs:
+    gold:
+      name: gold-${bundle.target}
+      tasks:
+        - task_key: dbt
+          environment_key: default
+          dbt_task:
+            source: WORKSPACE
+            project_directory: ../dbt
+            # With warehouse_id set, Databricks builds the dbt profile from these fields; the
+            # repository's profiles.yml is for local runs only (ADR 0015).
+            warehouse_id: ${var.sql_warehouse_id}
+            catalog: workspace
+            schema: ${bundle.target}_gold
+            commands:
+              - "dbt deps"
+              - 'dbt build --vars "{environment: ${bundle.target}}"'
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "6"
+            dependencies:
+              # Change together with DBT_DATABRICKS_VERSION and DBT_CORE_VERSION in the Makefile
+              # (ADR 0015).
+              - dbt-databricks==1.12.8
+              - dbt-core==1.12.5

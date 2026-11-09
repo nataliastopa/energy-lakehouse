@@ -1,0 +1,25 @@
+version: 2
+
+models:
+  - name: stg_pse__energy_price
+    description: >
+      PSE market energy price (RCE) per 15-minute settlement period, one row per period, from
+      silver energy_price with explicit columns and types.
+    columns:
+      - name: period_start_utc
+        description: Start of the 15-minute period, UTC. Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: period_end_utc
+        description: End of the 15-minute period, UTC; PSE dtime_utc.
+      - name: business_date
+        description: PSE business date the period belongs to (a Europe/Warsaw calendar day).
+      - name: price_pln_per_mwh
+        description: RCE price in PLN/MWh, 5 decimals; can be negative.
+      - name: publication_ts_utc
+        description: PSE publication time of the run the price came from, UTC.
+      - name: source_run_id
+        description: Raw run_id of the run that first wrote the row to silver.
+      - name: bronze_ingested_at_utc
+        description: When bronze loaded the source page, UTC.

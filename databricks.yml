@@ -10,13 +10,21 @@ variables:
     description: Application ID of the transform service principal, the jobs' run_as.
   ingest_service_principal:
     description: Application ID of the ingest service principal, which Airflow triggers jobs as.
+  sql_warehouse_id:
+    description: ID of the SQL warehouse the gold job's dbt task runs SQL on (ADR 0015).
 
-# The wheel task needs only the wheel, which deploys under artifact_path, not through sync.
-# Patterns follow .gitignore syntax and filter the files under sync.paths (default: the root).
-# https://docs.databricks.com/aws/en/dev-tools/bundles/reference
+# The wheel tasks need only the wheel, which deploys under artifact_path, not through sync; the
+# gold dbt task needs dbt/. Patterns follow .gitignore syntax and filter the files under
+# sync.paths (default: the root). https://docs.databricks.com/aws/en/dev-tools/bundles/reference
+# The CLI syncs (git files + include) minus exclude, so an include cannot override an exclude;
+# the negations inside exclude keep dbt/ (ADR 0015). "!dbt/" comes first because in gitignore
+# semantics a file cannot be re-included while its parent directory is excluded. The first deploy
+# (2026-11-09) uploaded only dbt/ (7 files), see ADR 0015.
 sync:
   exclude:
     - "*"
+    - "!dbt/"
+    - "!dbt/**"
 
 artifacts:
   energy_lakehouse:
@@ -33,6 +41,9 @@ targets:
       transform_service_principal: "<id>"
       # energy-lakehouse-dev-ingest (ADR 0007, F25).
       ingest_service_principal: "<id>"
+      # "Serverless Starter Warehouse", the one warehouse Free Edition allows. The transform
+      # principal uses it through the users group's CAN_USE (ADR 0015).
+      sql_warehouse_id: "<id>"
     run_as:
       service_principal_name: ${var.transform_service_principal}
     permissions:

@@ -1,0 +1,6 @@
+# Newest releases at least 14 days old when added (ADR 0015).
+packages:
+  - package: dbt-labs/dbt_utils
+    version: 1.4.1
+  - package: metaplane/dbt_expectations
+    version: 0.10.10

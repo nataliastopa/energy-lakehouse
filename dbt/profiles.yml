@@ -1,0 +1,14 @@
+# Local runs only: the gold job's dbt task gets its profile from the bundle (ADR 0015).
+# DBT_HOST and DBT_HTTP_PATH come from the warehouse's connection details; DBT_ACCESS_TOKEN is a
+# personal access token, exported in the shell and never written to a file in the repository.
+energy_lakehouse:
+  target: default
+  outputs:
+    default:
+      type: databricks
+      catalog: workspace
+      schema: "{{ env_var('ENERGY_LAKEHOUSE_ENVIRONMENT') }}_gold"
+      host: "{{ env_var('DBT_HOST') }}"
+      http_path: "{{ env_var('DBT_HTTP_PATH') }}"
+      token: "{{ env_var('DBT_ACCESS_TOKEN') }}"
+      threads: 4

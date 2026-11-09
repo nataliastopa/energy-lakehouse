@@ -20,11 +20,11 @@ locals {
     dev = "<id>"
   }
 
-  # Run-as identity of the bronze and silver jobs; prod gets its own in a later change
+  # Run-as identity of the bronze, silver and gold jobs; prod gets its own in a later change
   # (docs/adr/0011-databricks-job-deployment.md).
   transform_environments = toset(["dev"])
 
-  transform_layers = toset(["bronze", "silver"])
+  transform_layers = toset(["bronze", "silver", "gold"])
 
   transform_layer_schemas = {
     for pair in setproduct(local.transform_environments, local.transform_layers) :

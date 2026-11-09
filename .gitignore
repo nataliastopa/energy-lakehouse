@@ -23,6 +23,7 @@ tfplan
 dbt/target/
 dbt/logs/
 dbt/dbt_packages/
+dbt/.user.yml
 
 # Airflow and misc
 logs/

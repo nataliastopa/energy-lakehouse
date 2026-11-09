@@ -1,0 +1,14 @@
+name: energy_lakehouse
+version: "0.1.0"
+config-version: 2
+profile: energy_lakehouse
+
+clean-targets: ["target", "dbt_packages"]
+
+# Every run must pass the environment, e.g. --vars "{environment: dev}"; it selects the
+# {environment}_silver source schema. No default, so a missing value fails the run.
+
+models:
+  energy_lakehouse:
+    staging:
+      +materialized: view

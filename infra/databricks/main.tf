@@ -75,6 +75,11 @@ resource "databricks_service_principal" "transform" {
   # docs/resources/service_principal.md). Data access still comes only from the Unity Catalog
   # grants below.
   workspace_access = true
+  # The gold job's dbt task failed to open a session on the SQL warehouse: "This API is disabled
+  # for users without the databricks-sql-access or workspace-consume entitlements" (403,
+  # OpenSession, ADR 0015 amendment). workspace_consume cannot be combined with this or with
+  # workspace_access (provider v1.141.0, docs/resources/service_principal.md).
+  databricks_sql_access = true
 
   # Recreating it gives it a new applicationId, which the bundle's run_as references (ADR 0011).
   lifecycle {
@@ -123,7 +128,7 @@ data "databricks_current_user" "admin" {}
 # tables are owned by the transform principal and schema ownership gives no SELECT on them
 # (ADR 0011, amendment). Prod gets no such grant.
 resource "databricks_grant" "admin_dev_layer_schema" {
-  for_each = toset(["dev_bronze", "dev_silver"])
+  for_each = toset(["dev_bronze", "dev_silver", "dev_gold"])
 
   schema     = databricks_schema.layer[each.key].id
   principal  = data.databricks_current_user.admin.user_name
