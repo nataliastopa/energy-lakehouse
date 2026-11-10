@@ -23,3 +23,36 @@ models:
         description: Raw run_id of the run that first wrote the row to silver.
       - name: bronze_ingested_at_utc
         description: When bronze loaded the source page, UTC.
+
+  - name: stg_pse__grid_generation
+    description: >
+      PSE PV and wind generation and ZKSE power demand per 15-minute period, one row per period,
+      from silver grid_generation with explicit columns and types.
+    columns:
+      - name: period_start_utc
+        description: Start of the 15-minute period, UTC. Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: period_end_utc
+        description: End of the 15-minute period, UTC; PSE dtime_utc.
+      - name: business_date
+        description: PSE business date the period belongs to (a Europe/Warsaw calendar day).
+      - name: pv_generation_mw
+        description: >
+          PSE pv, "Total generation of photovoltaic sources"; MW by inference, no PSE source
+          states the unit (ADR 0018).
+      - name: wind_generation_mw
+        description: >
+          PSE wi, "Total generation of Wind Sources"; MW by inference, no PSE source states the
+          unit (ADR 0018).
+      - name: demand_mw
+        description: >
+          PSE demand, "ZKSE power demand"; MW by inference, no PSE source states the unit or
+          what the demand includes (ADR 0018).
+      - name: publication_ts_utc
+        description: PSE publication time of the run the values came from, UTC.
+      - name: source_run_id
+        description: Raw run_id of the run the row's current values came from.
+      - name: bronze_ingested_at_utc
+        description: When bronze loaded the source page, UTC.

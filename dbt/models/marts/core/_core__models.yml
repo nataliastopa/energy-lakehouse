@@ -45,3 +45,46 @@ models:
           no seller margin or distribution fees. Negative when RCE is below minus the excise.
         data_tests:
           - not_null
+
+  - name: fct_grid_generation
+    description: >
+      PV and wind generation and ZKSE power demand per 15-minute period, from staging, with the
+      period start as Europe/Warsaw wall-clock time (ADR 0019). One row per period.
+    data_tests:
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('stg_pse__grid_generation')
+    columns:
+      - name: period_start_utc
+        description: Start of the 15-minute period, UTC. Primary key.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_pse__grid_generation')
+                field: period_start_utc
+      - name: period_end_utc
+        description: End of the 15-minute period, UTC.
+        data_tests:
+          - not_null
+      - name: business_date
+        description: PSE business date the period belongs to (a Europe/Warsaw calendar day).
+        data_tests:
+          - not_null
+      - name: period_start_local
+        description: >
+          Start of the period as Europe/Warsaw wall-clock time, for display only. Not unique: the
+          repeated hour of the 25-hour day gives the same value to two periods.
+      - name: pv_generation_mw
+        description: Total generation of photovoltaic sources, average MW over the period.
+        data_tests:
+          - not_null
+      - name: wind_generation_mw
+        description: Total generation of wind sources, average MW over the period.
+        data_tests:
+          - not_null
+      - name: demand_mw
+        description: ZKSE power demand, average MW over the period.
+        data_tests:
+          - not_null

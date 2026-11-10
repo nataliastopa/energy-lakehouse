@@ -77,19 +77,8 @@ final as (
             energy_kwh_per_cycle * window_price_sum_pln_per_kwh / cycle_periods
             as decimal(18, 6)
         ) as energy_cost_pln,
-        -- Session-independent conversion, as in fct_energy_price (ADR 0016).
-        convert_timezone(
-            'UTC',
-            'Europe/Warsaw',
-            timestamp_ntz '1970-01-01 00:00:00'
-            + make_dt_interval(0, 0, 0, unix_seconds(window_start_utc))
-        ) as window_start_local,
-        convert_timezone(
-            'UTC',
-            'Europe/Warsaw',
-            timestamp_ntz '1970-01-01 00:00:00'
-            + make_dt_interval(0, 0, 0, unix_seconds(window_end_utc))
-        ) as window_end_local
+        {{ to_warsaw_local('window_start_utc') }} as window_start_local,
+        {{ to_warsaw_local('window_end_utc') }} as window_end_local
     from ranked_windows
     where cost_rank = 1
 )

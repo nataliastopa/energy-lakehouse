@@ -38,14 +38,7 @@ final as (
         cast(
             (price_pln_per_mwh + excise_pln_per_mwh) / 1000 * (1 + vat_rate) as decimal(20, 10)
         ) as energy_price_gross_pln_per_kwh,
-        -- A cast from timestamp to timestamp_ntz reads the session time zone; epoch seconds and
-        -- timestamp_ntz arithmetic do not (ADR 0016).
-        convert_timezone(
-            'UTC',
-            'Europe/Warsaw',
-            timestamp_ntz '1970-01-01 00:00:00'
-            + make_dt_interval(0, 0, 0, unix_seconds(period_start_utc))
-        ) as period_start_local
+        {{ to_warsaw_local('period_start_utc') }} as period_start_local
     from priced
 )
 

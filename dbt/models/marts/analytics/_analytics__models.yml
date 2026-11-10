@@ -100,6 +100,68 @@ models:
               arguments:
                 min_value: 0
 
+  - name: mart_price_vs_renewables
+    description: >
+      Per business date, the average gross energy price and the share of PV and wind in ZKSE
+      demand, over the periods present in both fct_energy_price and fct_grid_generation
+      (ADR 0019).
+    columns:
+      - name: business_date
+        description: PSE business date. Primary key.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_energy_price')
+                field: business_date
+          - relationships:
+              arguments:
+                to: ref('fct_grid_generation')
+                field: business_date
+      - name: avg_energy_price_gross_pln_per_kwh
+        description: Average of energy_price_gross_pln_per_kwh over the day's periods.
+        data_tests:
+          - not_null
+      - name: renewable_share
+        description: >
+          sum(pv_generation_mw + wind_generation_mw) / sum(demand_mw) over the day's periods: the
+          day's PV and wind energy over its demand energy, not an average of 15-minute shares.
+        data_tests:
+          - not_null
+          # PSE labels demand only "ZKSE power demand" and does not say what it includes
+          # (ADR 0018, F1 and F2), so nothing shows that PV and wind stay below it, for example
+          # while exporting or charging storage. The real fixtures give daily shares of 0.18 to
+          # 0.48 (ADR 0019). Warn, not error, because the bound is not sourced.
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1.5
+              config:
+                severity: warn
+      - name: avg_pv_generation_mw
+        description: Average of pv_generation_mw over the day's periods.
+        data_tests:
+          - not_null
+      - name: avg_wind_generation_mw
+        description: Average of wind_generation_mw over the day's periods.
+        data_tests:
+          - not_null
+      - name: avg_demand_mw
+        description: Average of demand_mw over the day's periods.
+        data_tests:
+          - not_null
+      - name: period_count
+        description: >
+          Periods present in both facts; 92, 96 or 100 for a complete Europe/Warsaw day, so a
+          partial overlap of the two facts fails.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [92, 96, 100]
+                quote: false
+
 unit_tests:
   - name: test_mart_cheapest_windows_on_dst_days
     description: >
@@ -197,3 +259,60 @@ unit_tests:
             cast(-1 as decimal(18, 6)),
             timestamp_ntz '2026-10-26 00:00:00',
             timestamp_ntz '2026-10-26 01:00:00'
+
+  - name: test_mart_price_vs_renewables_energy_weighted
+    description: >
+      On 2026-04-05 two periods have both a price and grid values: wind 10 MW against 10 MW and
+      30 MW of demand. The energy-weighted share is 20 / 40 = 0.5, while the average of the
+      15-minute shares would be (1 + 1/3) / 2. A third grid period has no price and must not
+      count, and 2026-04-06 has a price but no grid values, so it has no row.
+    model: mart_price_vs_renewables
+    given:
+      - input: ref('fct_energy_price')
+        format: sql
+        rows: |
+          select
+              period_start_utc,
+              period_start_utc + interval 15 minutes as period_end_utc,
+              business_date,
+              cast(null as timestamp_ntz) as period_start_local,
+              cast(null as decimal(12, 5)) as price_pln_per_mwh,
+              cast(null as decimal(10, 4)) as vat_rate,
+              cast(null as decimal(10, 4)) as excise_pln_per_mwh,
+              cast(energy_price_gross_pln_per_kwh as decimal(20, 10))
+                  as energy_price_gross_pln_per_kwh
+          from values
+              (timestamp '2026-04-04 22:00:00+00:00', date '2026-04-05', 0.1),
+              (timestamp '2026-04-04 22:15:00+00:00', date '2026-04-05', 0.3),
+              (timestamp '2026-04-05 22:00:00+00:00', date '2026-04-06', 0.5)
+              as prices (period_start_utc, business_date, energy_price_gross_pln_per_kwh)
+      - input: ref('fct_grid_generation')
+        format: sql
+        rows: |
+          select
+              period_start_utc,
+              period_start_utc + interval 15 minutes as period_end_utc,
+              business_date,
+              cast(null as timestamp_ntz) as period_start_local,
+              cast(pv_generation_mw as decimal(12, 5)) as pv_generation_mw,
+              cast(wind_generation_mw as decimal(12, 5)) as wind_generation_mw,
+              cast(demand_mw as decimal(12, 5)) as demand_mw
+          from values
+              (timestamp '2026-04-04 22:00:00+00:00', date '2026-04-05', 0, 10, 10),
+              (timestamp '2026-04-04 22:15:00+00:00', date '2026-04-05', 0, 10, 30),
+              (timestamp '2026-04-04 22:30:00+00:00', date '2026-04-05', 1000, 0, 1)
+              as grid (
+                  period_start_utc, business_date, pv_generation_mw, wind_generation_mw,
+                  demand_mw
+              )
+    expect:
+      format: sql
+      rows: |
+        select
+            date '2026-04-05' as business_date,
+            cast(0.2 as decimal(20, 10)) as avg_energy_price_gross_pln_per_kwh,
+            cast(0.5 as decimal(10, 6)) as renewable_share,
+            cast(0 as decimal(12, 5)) as avg_pv_generation_mw,
+            cast(10 as decimal(12, 5)) as avg_wind_generation_mw,
+            cast(20 as decimal(12, 5)) as avg_demand_mw,
+            cast(2 as bigint) as period_count

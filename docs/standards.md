@@ -55,12 +55,14 @@ energy-lakehouse/
 │   │   │   └── imgw/                 # (planned) _imgw__sources.yml, _imgw__models.yml, stg_imgw__*.sql
 │   │   ├── intermediate/             # (planned) int_*.sql, _intermediate__models.yml
 │   │   └── marts/                    # tables (ADR 0016)
-│   │       ├── core/                 # fct_energy_price.sql, _core__models.yml
+│   │       ├── core/                 # fct_energy_price.sql, fct_grid_generation.sql,
+│   │       │                         # _core__models.yml
 │   │       └── analytics/            # mart_cheapest_windows.sql, mart_shift_savings.sql,
+│   │                                 # mart_price_vs_renewables.sql,
 │   │                                 # _analytics__models.yml (with unit tests)
 │   ├── seeds/                        # tariffs.csv, appliances.csv, _seeds.yml; a source per value
 │   ├── snapshots/                    # (planned) snap_imgw__station.sql
-│   ├── macros/                       # (planned)
+│   ├── macros/                       # to_warsaw_local.sql: session-independent _local (ADR 0019)
 │   └── tests/                        # singular tests, e.g. assert_tariffs_cover_each_business_date.sql
 ├── docs/
 │   ├── images/dashboard.png          # dashboard screenshot shown in the README

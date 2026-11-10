@@ -7,6 +7,8 @@ max_line_length = 100
 
 [sqlfluff:templater:jinja]
 apply_dbt_builtins = True
+# Relative to this file; makes project macros such as to_warsaw_local available.
+load_macros_from_path = dbt/macros
 
 [sqlfluff:indentation]
 indent_unit = space

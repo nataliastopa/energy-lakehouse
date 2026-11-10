@@ -7,3 +7,7 @@ sources:
     tables:
       - name: energy_price
         description: One RCE price per 15-minute period, from the latest PSE publication per business date.
+      - name: grid_generation
+        description: >
+          PV and wind generation and ZKSE power demand per 15-minute period, from the latest PSE
+          his-wlk-cal publication per business date (ADR 0018).
