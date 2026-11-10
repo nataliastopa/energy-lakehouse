@@ -161,3 +161,23 @@ Reported by the admin:
 - A12. Rule from here on, in `dashboards/README.md`: edit in the UI, then
   `generate dashboard --resource energy_prices --force`, then deploy. Never `deploy --force`
   without reading the plan first.
+
+### 2026-11-10: price vs renewables (issue #86)
+
+Reported by the admin:
+
+- A13. Datasets `price_vs_renewables` and `pv_and_price_by_local_hour` were added in the UI with
+  catalog `workspace`, schema `dev_gold` and `date_range` as a Date Range parameter. The Date
+  range filter now drives `date_range` in six datasets.
+- A14. "Daily price vs renewable share" is a Scatter on the raw values. "Average PV, wind and
+  price by local hour" is a Combo chart with a dual axis: PV and wind as stacked bars on the left
+  axis, the price as a line on the right axis, X categorical. The two-chart fallback in
+  `dashboards/README.md` was not needed.
+- A15. The JSON was re-exported with `generate dashboard --resource energy_prices --force`: only
+  the JSON changed, the hand-edited YAML stayed (F2), and `make test` passed, drift tests
+  included.
+- A16. Update path after a UI edit: a plain `bundle deploy -t dev` stopped with "modified
+  remotely", as expected after a UI edit (F5). `bundle deploy -t dev --force` then updated the
+  dashboard in place: 1 changed, no recreate, same ID. A second deploy showed 0 changed. So after a
+  UI edit and a re-sync, `--force` is needed and updated in place here, unlike the recreate in
+  A9; reading the plan first (A12) still applies.

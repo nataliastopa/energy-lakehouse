@@ -62,6 +62,25 @@ cycle every day. Energy component only (RCE, excise, VAT)."
 Local hours follow Europe/Warsaw: hour 2 is missing on the 23-hour day and counts eight periods on
 the 25-hour day.
 
+## Price vs renewables
+
+Two more datasets, added as in section 1, each with the `date_range` parameter defined as there:
+
+| Dataset | Reads | One row per |
+| --- | --- | --- |
+| `price_vs_renewables` | `mart_price_vs_renewables` | business date |
+| `pv_and_price_by_local_hour` | `fct_energy_price` inner join `fct_grid_generation` | local hour (0-23) |
+
+Connect `date_range` of both datasets to the existing Date range filter.
+
+| # | Title | Type | Dataset | Fields |
+| --- | --- | --- | --- | --- |
+| 6 | Daily price vs renewable share | Scatter | `price_vs_renewables` | X: `renewable_share`; Y: `avg_energy_price_gross_pln_per_kwh` |
+| 7 | Average PV, wind and price by local hour | Combo | `pv_and_price_by_local_hour` | X: `local_hour`; bars: Sum of `avg_pv_generation_mw`, `avg_wind_generation_mw`; line on a second axis: Sum of `avg_energy_price_gross_pln_per_kwh` |
+
+The Combo chart allows the second axis: PV and wind as stacked bars on the left axis, the price as
+a line on the right axis, X `local_hour` as categorical (ADR 0017, A14).
+
 ## 4. Export into the bundle
 
 From the repository root, with the dashboard's ID from its URL:
@@ -113,8 +132,11 @@ Rule for every change:
 1. Edit the dashboard in the UI.
 2. `databricks bundle generate dashboard --resource energy_prices --force`, then review the JSON
    diff and run `make test` (drift tests).
-3. `databricks bundle deploy -t dev`.
+3. `databricks bundle deploy -t dev`. It stops with "modified remotely"; that is expected after
+   a UI edit.
+4. `databricks bundle deploy -t dev --force`, without `--auto-approve`. Read the output and
+   continue only if it shows "Updated dashboards.energy_prices" / 1 changed. If the plan shows a
+   recreate or delete, stop: a recreate gives the dashboard a new ID and URL (ADR 0017, A9).
+5. `databricks bundle deploy -t dev` again; it must show 0 changed.
 
-Never run `bundle deploy --force` without reading the plan first: on dev it once planned
-`recreate resources.dashboards.energy_prices`, which gives the dashboard a new ID and URL
-(ADR 0017, A9).
+Sources: ADR 0017, A8-A12 and A13-A16.

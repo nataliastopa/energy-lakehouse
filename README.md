@@ -22,6 +22,10 @@ times (dishwasher 19:00, washing machine 17:00, tumble dryer 18:00) are syntheti
 (energy per cycle from the EU EPREL database). Seller margin and distribution fees are left out, so
 these figures are the energy component only, not a bill.
 
+The daily average price falls as the share of PV and wind in demand rises: the correlation is
+-0.586 over 878 business dates, from `mart_price_vs_renewables`
+([ADR 0019](docs/adr/0019-gold-price-vs-renewables.md), amendment A2).
+
 ![Dashboard: savings per appliance, daily price, price by hour, cheapest start hours](docs/images/dashboard.png)
 
 ## Architecture

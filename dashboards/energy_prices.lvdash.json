@@ -256,6 +256,113 @@
         "select * from final"
       ],
       "schema": "dev_gold"
+    },
+    {
+      "catalog": "workspace",
+      "displayName": "price_vs_renewables",
+      "name": "44a0f925",
+      "parameters": [
+        {
+          "complexType": "RANGE",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "max": {
+                "value": "2026-10-31T23:59:59.999"
+              },
+              "min": {
+                "value": "2026-10-01T00:00:00.000"
+              }
+            }
+          },
+          "displayName": "date_range",
+          "keyword": "date_range"
+        }
+      ],
+      "queryLines": [
+        "with price_vs_renewables as (\n",
+        "    select * from mart_price_vs_renewables\n",
+        "),\n",
+        "\n",
+        "-- The \"or ... is null\" branch lets the filter's All selection return every row.\n",
+        "final as (\n",
+        "    select\n",
+        "        business_date,\n",
+        "        renewable_share,\n",
+        "        avg_energy_price_gross_pln_per_kwh\n",
+        "    from price_vs_renewables\n",
+        "    where\n",
+        "        business_date between :date_range.min and :date_range.max\n",
+        "        or :date_range is null\n",
+        ")\n",
+        "\n",
+        "select * from final"
+      ],
+      "schema": "dev_gold"
+    },
+    {
+      "catalog": "workspace",
+      "displayName": "pv_and_price_by_local_hour",
+      "name": "715f0a73",
+      "parameters": [
+        {
+          "complexType": "RANGE",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "max": {
+                "value": "2026-10-31T23:59:59.999"
+              },
+              "min": {
+                "value": "2026-10-01T00:00:00.000"
+              }
+            }
+          },
+          "displayName": "date_range",
+          "keyword": "date_range"
+        }
+      ],
+      "queryLines": [
+        "with energy_price as (\n",
+        "    select * from fct_energy_price\n",
+        "),\n",
+        "\n",
+        "grid_generation as (\n",
+        "    select * from fct_grid_generation\n",
+        "),\n",
+        "\n",
+        "-- Inner join, so the price and the generation averages describe the same periods (ADR 0019).\n",
+        "-- The \"or ... is null\" branch lets the filter's All selection return every row.\n",
+        "filtered as (\n",
+        "    select\n",
+        "        energy_price.period_start_local,\n",
+        "        energy_price.energy_price_gross_pln_per_kwh,\n",
+        "        grid_generation.pv_generation_mw,\n",
+        "        grid_generation.wind_generation_mw\n",
+        "    from energy_price\n",
+        "    inner join grid_generation\n",
+        "        on energy_price.period_start_utc = grid_generation.period_start_utc\n",
+        "    where\n",
+        "        energy_price.business_date between :date_range.min and :date_range.max\n",
+        "        or :date_range is null\n",
+        "),\n",
+        "\n",
+        "-- Local hours, so hour 2 is missing on the 23-hour day and has eight periods on the 25-hour day.\n",
+        "final as (\n",
+        "    select\n",
+        "        hour(period_start_local) as local_hour,\n",
+        "        avg(pv_generation_mw) as avg_pv_generation_mw,\n",
+        "        avg(wind_generation_mw) as avg_wind_generation_mw,\n",
+        "        avg(energy_price_gross_pln_per_kwh) as avg_energy_price_gross_pln_per_kwh\n",
+        "    from filtered\n",
+        "    group by hour(period_start_local)\n",
+        ")\n",
+        "\n",
+        "select * from final"
+      ],
+      "schema": "dev_gold"
     }
   ],
   "pages": [
@@ -273,7 +380,7 @@
             "name": "date-range",
             "queries": [
               {
-                "name": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6eba8e1492b01c5a1a103dd371_date_range",
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e07146fa5b361b3eeab404d_date_range",
                 "query": {
                   "datasetName": "51f8297c",
                   "disaggregated": false,
@@ -286,7 +393,7 @@
                 }
               },
               {
-                "name": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6fadd014ffb8fc5edf356d8b4c_date_range",
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e07147094f8ce194d5e5148_date_range",
                 "query": {
                   "datasetName": "c4f630e3",
                   "disaggregated": false,
@@ -299,7 +406,7 @@
                 }
               },
               {
-                "name": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc70035916cfbee6f5eb81948b85_date_range",
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e0714709bb89dcb248083b5_date_range",
                 "query": {
                   "datasetName": "dd91d524",
                   "disaggregated": false,
@@ -312,9 +419,35 @@
                 }
               },
               {
-                "name": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc7019e41f969782b17c12e7f561_date_range",
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e071470b59e288839b17484_date_range",
                 "query": {
                   "datasetName": "dbdf75cd",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "keyword": "date_range",
+                      "name": "date_range"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce6f5a414b0831331750af8eb16_date_range",
+                "query": {
+                  "datasetName": "44a0f925",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "keyword": "date_range",
+                      "name": "date_range"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce736461d129b544362d2b21f60_date_range",
+                "query": {
+                  "datasetName": "715f0a73",
                   "disaggregated": false,
                   "parameters": [
                     {
@@ -330,19 +463,27 @@
                 "fields": [
                   {
                     "parameterName": "date_range",
-                    "queryName": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6eba8e1492b01c5a1a103dd371_date_range"
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e07146fa5b361b3eeab404d_date_range"
                   },
                   {
                     "parameterName": "date_range",
-                    "queryName": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc6fadd014ffb8fc5edf356d8b4c_date_range"
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e07147094f8ce194d5e5148_date_range"
                   },
                   {
                     "parameterName": "date_range",
-                    "queryName": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc70035916cfbee6f5eb81948b85_date_range"
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e0714709bb89dcb248083b5_date_range"
                   },
                   {
                     "parameterName": "date_range",
-                    "queryName": "parameter_dashboards/01f1dc6e0e1414f4855719e164b07295/datasets/01f1dc7019e41f969782b17c12e7f561_date_range"
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e071470b59e288839b17484_date_range"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce6f5a414b0831331750af8eb16_date_range"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce736461d129b544362d2b21f60_date_range"
                   }
                 ]
               },
@@ -802,6 +943,179 @@
               },
               "version": 3,
               "widgetType": "bar"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 12,
+            "x": 0,
+            "y": 21
+          },
+          "widget": {
+            "name": "daily-price-vs-renewable-share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "44a0f925",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "expression": "`renewable_share`",
+                      "name": "renewable_share"
+                    },
+                    {
+                      "expression": "`avg_energy_price_gross_pln_per_kwh`",
+                      "name": "avg_energy_price_gross_pln_per_kwh"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "renewable_share",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg_energy_price_gross_pln_per_kwh",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Daily price vs renewable share"
+                }
+              },
+              "version": 3,
+              "widgetType": "scatter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 12,
+            "x": 0,
+            "y": 27
+          },
+          "widget": {
+            "name": "average-pv-wind-price-local-hour",
+            "queries": [
+              {
+                "name": "combo_primary_1",
+                "query": {
+                  "datasetName": "715f0a73",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`local_hour`",
+                      "name": "local_hour"
+                    },
+                    {
+                      "expression": "SUM(`avg_pv_generation_mw`)",
+                      "name": "sum(avg_pv_generation_mw)"
+                    },
+                    {
+                      "expression": "SUM(`avg_wind_generation_mw`)",
+                      "name": "sum(avg_wind_generation_mw)"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "combo_secondary_1",
+                "query": {
+                  "datasetName": "715f0a73",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`local_hour`",
+                      "name": "local_hour"
+                    },
+                    {
+                      "expression": "SUM(`avg_energy_price_gross_pln_per_kwh`)",
+                      "name": "sum(avg_energy_price_gross_pln_per_kwh)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "x": {
+                  "fieldName": "local_hour",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "primary": {
+                    "layers": [
+                      {
+                        "encodings": {
+                          "value": {
+                            "fields": [
+                              {
+                                "fieldName": "sum(avg_pv_generation_mw)"
+                              },
+                              {
+                                "fieldName": "sum(avg_wind_generation_mw)"
+                              }
+                            ]
+                          }
+                        },
+                        "queryName": "combo_primary_1",
+                        "visual": "bar"
+                      }
+                    ],
+                    "scale": {
+                      "type": "quantitative"
+                    }
+                  },
+                  "secondary": {
+                    "layers": [
+                      {
+                        "encodings": {
+                          "value": {
+                            "fields": [
+                              {
+                                "fieldName": "sum(avg_energy_price_gross_pln_per_kwh)"
+                              }
+                            ]
+                          }
+                        },
+                        "queryName": "combo_secondary_1",
+                        "visual": "line"
+                      }
+                    ],
+                    "scale": {
+                      "type": "quantitative"
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Average PV, wind and price by local hour"
+                }
+              },
+              "version": 2,
+              "widgetType": "combo"
             }
           }
         }
