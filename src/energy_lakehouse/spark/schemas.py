@@ -120,3 +120,56 @@ GRID_GENERATION_KEY = ("period_start_utc",)
 # The same completeness check gives the same quarantine columns (ADR 0018).
 GRID_GENERATION_QUARANTINE_SCHEMA = ENERGY_PRICE_QUARANTINE_SCHEMA
 GRID_GENERATION_QUARANTINE_KEY = ENERGY_PRICE_QUARANTINE_KEY
+
+# Used synop fields only (ADR 0021). Every API value is a JSON string (ADR 0005), so all stay
+# strings and are checked against a pattern before any cast.
+IMGW_SYNOP_PAGE_SCHEMA = T.ArrayType(
+    T.StructType(
+        [
+            T.StructField("id_stacji", T.StringType()),
+            T.StructField("stacja", T.StringType()),
+            T.StructField("data_pomiaru", T.StringType()),
+            T.StructField("godzina_pomiaru", T.StringType()),
+            T.StructField("temperatura", T.StringType()),
+            T.StructField("predkosc_wiatru", T.StringType()),
+        ]
+    )
+)
+
+# The 107 columns of s_t_nagłówek.csv, in file order (ADR 0021). All are read as strings: values,
+# status flags and codes are checked in silver before any cast.
+_IMGW_SYNOP_ARCHIVE_HEADER = (
+    "NSP POST ROK MC DZ GG HPOD WHPOD HPON WHPON HPOW WHPOW HTXT POM1 POM2 WID WWID WIDO WWIDO "
+    "WIDA WWIDA NOG WNOG KRWR WKRWR FWR WFWR PORW WPORW TEMP WTEMP TTZW WTTZW WENT TWLW CPW WCPW "
+    "WLGW WWLGW TPTR WTPTR PPPS WPPPS PPPM WPPPM TECH APP WAPP WO6G WWO6G ROPT WROPT POGB POGU "
+    "CLCM WCLCM CHCL WCHCL CHLT CHCM WCHCM CHMT CHCH WCHCH CHHT SGRN WSGRN DEFI WDEFI USLN WUSLN "
+    "ROSW WROSW PORK WPORK GODP MINP TG05 WTG05 TG10 WTG10 TG20 WTG20 TG50 WTG50 TG100 WTG100 "
+    "TMIN WTMIN TMAX WTMAX TGMI WTGMI RWSN WRWSN PKSN WPKSN HSS WHSS GRSN WGRSN GATS UKPO HPRO "
+    "WHPRO CIPR WCIPR"
+)
+IMGW_SYNOP_ARCHIVE_COLUMNS = tuple(_IMGW_SYNOP_ARCHIVE_HEADER.split())
+
+# One decimal place, as both sources send temperature; wind speed is whole m/s in both, and the
+# scale leaves room for a decimal. Precision 4 is headroom over every observed value (ADR 0021).
+TEMPERATURE_TYPE = T.DecimalType(4, 1)
+WIND_SPEED_TYPE = T.DecimalType(4, 1)
+
+# ADR 0021. Key: (station_id, observed_at_utc).
+WEATHER_HOURLY_SCHEMA = T.StructType(
+    [
+        T.StructField("station_id", T.StringType(), nullable=False),
+        T.StructField("source_station_code", T.StringType(), nullable=False),
+        T.StructField("station_name", T.StringType(), nullable=False),
+        T.StructField("observed_at_utc", T.TimestampType(), nullable=False),
+        T.StructField("temperature_c", TEMPERATURE_TYPE),
+        T.StructField("wind_speed_ms", WIND_SPEED_TYPE),
+        # A code in oktas, 0 to 8, not a measured quantity, so an integer, not a decimal.
+        T.StructField("cloud_cover_oktas", T.IntegerType()),
+        T.StructField("is_sky_obscured", T.BooleanType()),
+        T.StructField("source", T.StringType(), nullable=False),
+        T.StructField("source_run_id", T.StringType(), nullable=False),
+        T.StructField("bronze_ingested_at_utc", T.TimestampType(), nullable=False),
+    ]
+)
+
+WEATHER_HOURLY_KEY = ("station_id", "observed_at_utc")

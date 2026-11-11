@@ -9,13 +9,15 @@ resources:
       email_notifications:
         on_failure:
           - ${var.alert_email}
-      # Business dates, both ends included; parse_args rejects an empty value.
+      # Business dates for PSE, UTC days for synop, both ends included; parse_args rejects an
+      # empty value.
       parameters:
         - name: from_date
           default: ""
         - name: to_date
           default: ""
-        # rce-pln or his-wlk-cal (ADR 0018); the transform trigger always sends it (ADR 0013).
+        # rce-pln, his-wlk-cal (ADR 0018) or synop (ADR 0021); the transform trigger always sends
+        # it (ADR 0013).
         - name: report
           default: rce-pln
       tasks:

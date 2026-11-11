@@ -83,7 +83,7 @@ energy-lakehouse/
 │   │                                 # warehouse; dbt-databricks pinned with the Makefile (ADR 0015);
 │   │                                 # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
 │   └── silver.yml                    # serverless wheel task silver-{target}: report (default rce-pln),
-│                                     # business dates (ADR 0018);
+│                                     # business dates (ADR 0018), or synop and UTC days (ADR 0021);
 │                                     # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
 ├── src/energy_lakehouse/
 │   ├── __init__.py
@@ -132,12 +132,13 @@ energy-lakehouse/
 │       │   ├── pse_days.py           # PSE pages: parsing, latest run per date, completeness (ADR 0018)
 │       │   ├── energy_price.py       # rce-pln pages into energy_price (ADR 0014)
 │       │   ├── grid_generation.py    # his-wlk-cal pages into grid_generation (ADR 0018)
-│       │   └── weather.py            # (planned)
+│       │   └── weather.py            # synop pages and archive CSV into weather_hourly (ADR 0021)
 │       └── jobs/                     # the only place with Spark I/O (ADR 0012)
 │           ├── raw_runs.py           # complete runs: PSE dates, synop UTC days, archive versions
 │           ├── archive_zip.py        # archive run: CSV members decoded from cp1250 on the driver
 │           ├── bronze_job.py         # CLI: raw runs into {env}_bronze, MERGE insert only
-│           └── silver_job.py         # CLI: bronze rce-pln or his-wlk-cal into {env}_silver, MERGE
+│           └── silver_job.py         # CLI: bronze rce-pln, his-wlk-cal or IMGW synop into {env}_silver,
+│                                     # MERGE
 ├── tests/
 │   ├── conftest.py                   # local Spark session bound to 127.0.0.1 (ADR 0010)
 │   ├── fixtures/                     # pse/, imgw/, README.md (source and fetch time of each file)

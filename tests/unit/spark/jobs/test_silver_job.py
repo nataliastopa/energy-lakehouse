@@ -1,14 +1,18 @@
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 import pytest
 from pyspark.sql import SparkSession
 from pyspark.testing import assertDataFrameEqual
 
 from energy_lakehouse.spark.jobs.silver_job import (
+    WEATHER_COMPARED_COLUMNS,
     SilverJobArgs,
+    build_changed,
     build_create_table_sql,
     build_table_names,
+    build_weather_table_names,
     parse_args,
     read_bronze_pages,
 )
@@ -16,6 +20,7 @@ from energy_lakehouse.spark.schemas import (
     BRONZE_SCHEMA,
     ENERGY_PRICE_SCHEMA,
     GRID_GENERATION_SCHEMA,
+    WEATHER_HOURLY_SCHEMA,
 )
 
 VALID = ["--environment", "dev", "--from-date", "2026-11-01", "--to-date", "2026-11-05"]
@@ -70,10 +75,67 @@ def test_parse_args_accepts_his_wlk_cal() -> None:
     assert parse_args([*VALID, "--report", "his-wlk-cal"]).report == "his-wlk-cal"
 
 
-@pytest.mark.parametrize("report", ["synop", "", "rce_pln"])
+@pytest.mark.parametrize("report", ["synop_archive", "", "rce_pln"])
 def test_parse_args_rejects_unknown_report(report: str) -> None:
     with pytest.raises(SystemExit):
         parse_args([*VALID, "--report", report])
+
+
+def test_parse_args_accepts_synop() -> None:
+    assert parse_args([*VALID, "--report", "synop"]).report == "synop"
+
+
+def test_build_weather_table_names() -> None:
+    names = build_weather_table_names(parse_args([*VALID, "--report", "synop"]))
+
+    assert names.current == "workspace.dev_bronze.imgw_synop"
+    assert names.archive == "workspace.dev_bronze.imgw_synop_archive"
+    assert names.silver == "workspace.dev_silver.weather_hourly"
+
+
+def test_build_create_table_sql_for_weather_hourly(spark: SparkSession) -> None:
+    sql = build_create_table_sql("workspace.dev_silver.weather_hourly", WEATHER_HOURLY_SCHEMA)
+
+    assert "station_id STRING NOT NULL" in sql
+    assert "observed_at_utc TIMESTAMP NOT NULL" in sql
+    # A missing measurement is null, never 0 (ADR 0021).
+    assert "temperature_c DECIMAL(4,1)," in sql
+    assert "cloud_cover_oktas INT," in sql
+
+
+@pytest.mark.parametrize(
+    ("current", "incoming", "changed"),
+    [
+        (None, None, False),
+        (None, Decimal("1.5"), True),
+        (Decimal("1.5"), None, True),
+        (Decimal("1.5"), Decimal("1.5"), False),
+        (Decimal("1.5"), Decimal("2.5"), True),
+    ],
+)
+def test_build_changed_is_null_safe(
+    spark: SparkSession, current: Decimal | None, incoming: Decimal | None, *, changed: bool
+) -> None:
+    # A plain != is null when either side is null, so a value arriving for a null would be lost.
+    schema = "station_id string, temperature_c decimal(4,1)"
+    target = spark.createDataFrame([("295", current)], schema).alias("target")
+    source = spark.createDataFrame([("295", incoming)], schema).alias("incoming")
+
+    joined = target.join(source, "station_id").where(build_changed("target", ["temperature_c"]))
+
+    assert joined.count() == int(changed)
+
+
+def test_weather_compares_values_and_source() -> None:
+    assert set(WEATHER_COMPARED_COLUMNS) == {
+        "station_name",
+        "temperature_c",
+        "wind_speed_ms",
+        "cloud_cover_oktas",
+        "is_sky_obscured",
+        "source",
+        "source_run_id",
+    }
 
 
 def test_build_table_names_for_his_wlk_cal() -> None:
