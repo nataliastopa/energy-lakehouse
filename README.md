@@ -151,6 +151,7 @@ tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills P
 ([ADR 0009](docs/adr/0009-pse-backfill.md)). Dashboard changes follow
 [dashboards/README.md](dashboards/README.md).
 `make airflow-ingest-pse RUN_TIME=2026-11-08T15:00:00Z` ingests one PSE run time before the DAG `start_date`, which a backfill skips.
+`make prod-ingest RUN_TIME=...` and `make prod-transform RUN_TIME=...` run prod by hand from a release tag ([ADR 0023](docs/adr/0023-prod-release.md)).
 
 ## Known limitations and next steps
 
@@ -161,11 +162,14 @@ tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills P
   ([ADR 0009](docs/adr/0009-pse-backfill.md)).
 - RCE is a stand-in: real dynamic tariffs follow TGE day-ahead prices, and costs leave out seller
   margin and distribution fees ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
-- Only dev is deployed; the bundle has no prod target yet
-  ([ADR 0011](docs/adr/0011-databricks-job-deployment.md)).
+- Dev runs daily from Airflow. Prod is deployed from release tags (`v1.0.0`, `v1.0.1`) and was
+  loaded once with a 7-day window through `make prod-ingest` and `make prod-transform`
+  ([ADR 0023](docs/adr/0023-prod-release.md)).
 - Failed runs alert by email (Databricks jobs) and, if `ENERGY_LAKEHOUSE_NTFY_TOPIC` is set in
   `.env`, by ntfy (Airflow tasks); dev only, unverified end to end ([ADR 0020](docs/adr/0020-alerts.md)).
-- Next: silver tables for grid generation and weather, and a prod deployment.
+- Next: verify that the IMGW archive hour is UTC once the November 2026 archive is published
+  (issue #93); run Airflow outside the laptop so prod can be scheduled daily; prod IMGW
+  current-hour data, which the API serves only for the current hour.
 
 ## Repository layout
 

@@ -176,3 +176,27 @@ the Free Edition quota with dev (F4).
   deploy the tag to dev and run the dev checks, then `databricks bundle deploy -t prod` from the
   same tag (decision 3); only then `make airflow-profile PROFILE_ENV=prod` and the first load
   (B5). Results are added after the first load.
+
+### 2026-11-11: first prod release and load results
+
+- C1. Release `v1.0.0` (tag on `c710a87`): `databricks bundle deploy -t prod` from the checked-out
+  tag passed despite `git.branch: main`, because the detached HEAD skips the branch check (A3,
+  now verified). It created 6 resources (`bronze-prod`, `silver-prod`, `gold-prod` and their
+  permissions) and no dashboard (A4). This also confirms the deployer can run jobs as the prod
+  transform principal (decision 1, F6).
+- C2. Release `v1.0.1` (tag on `c442111`, silver weather without the current-hour table, B4): dev
+  deployed from `main` first, then prod from the tag (decision 3): 0 resource changes, a new wheel.
+- C3. `make airflow-profile PROFILE_ENV=prod` (B1): the file is mode 600 in a mode-700 directory
+  excluded from Time Machine. The value it prints is the secret id, not the secret; `grep` for it
+  in the file gives 0 matches.
+- C4. First load (B5): `make prod-ingest` for `RUN_TIME` 2026-11-05 to 2026-11-11 at 15:00Z stored
+  in prod raw `rce-pln` business dates 2026-11-06 to 2026-11-12 (7) and `his-wlk-cal` business
+  dates 2026-11-04 to 2026-11-10 (7). The IMGW archive stored 20 files on the first run and logged
+  "version already stored" on the later runs.
+- C5. `make prod-transform RUN_TIME=2026-11-11T15:00:00Z`: 7 job runs, all `SUCCESS`, in about
+  8 minutes (19:14:49 to 19:22:57 CET). Bronze and silver `rce-pln` 2026-11-05 to 2026-11-12,
+  bronze and silver `his-wlk-cal` 2026-11-03 to 2026-11-10, bronze `synop_archive` all files,
+  silver `synop` 2026-10-01 to 2026-11-11, and gold (`dbt build` on `prod_gold`, all data and unit
+  tests passed).
+- C6. Verification is by job run results and dbt tests only, because the admin has no `SELECT` on
+  prod ([ADR 0011](0011-databricks-job-deployment.md), A6).
