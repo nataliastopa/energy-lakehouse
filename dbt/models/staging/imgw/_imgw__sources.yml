@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: imgw
+    description: IMGW data in the silver layer, written by the silver-{env} Spark job (ADR 0021).
+    schema: "{{ var('environment') }}_silver"
+    tables:
+      - name: weather_hourly
+        description: >
+          One row per synoptic station and UTC hour, from the IMGW archive or, where no archive
+          row exists, the current-hour API (ADR 0021).

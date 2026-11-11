@@ -162,6 +162,75 @@ models:
                 values: [92, 96, 100]
                 quote: false
 
+  - name: mart_weather_vs_generation
+    description: >
+      Per business date, IMGW station-average weather against PSE PV and wind generation, over
+      the UTC hours that have both all four 15-minute periods of generation and at least one
+      station row (ADR 0022). All stations count, mountain stations included.
+    columns:
+      - name: business_date
+        description: >
+          Europe/Warsaw calendar date of the hour's start; equals the PSE business date of the
+          hour's periods (assert_weather_mart_business_date_matches_pse). Primary key.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_grid_generation')
+                field: business_date
+      - name: avg_wind_speed_ms
+        description: >
+          Average over the day's hours of the hourly station average of wind_speed_ms. Null only
+          if no station reported wind in any of the hours.
+      - name: avg_cloud_cover_oktas
+        description: >
+          Average over the day's hours of the hourly station average of cloud_cover_oktas. Null
+          on days covered only by current-hour (API) rows, which carry no cloud cover
+          (ADR 0021); a sky obscured (code 9) is not an amount and does not count.
+      - name: avg_temperature_c
+        description: >
+          Average over the day's hours of the hourly station average of temperature_c.
+      - name: avg_station_count
+        description: >
+          Average over the day's hours of the number of stations with a row in the hour,
+          whatever their nulls; shows how much of the station network a day's weather
+          averages rest on.
+        data_tests:
+          - not_null
+      - name: has_full_station_coverage
+        description: >
+          avg_station_count >= 40. The threshold is a design choice, about 2/3 of the 62
+          stations in the current-hour API (ADR 0021), not from an IMGW source (ADR 0022).
+        data_tests:
+          - not_null
+      - name: avg_wind_generation_mw
+        description: Average over the day's hours of the hourly mean of wind_generation_mw.
+        data_tests:
+          - not_null
+      - name: avg_pv_generation_mw
+        description: Average over the day's hours of the hourly mean of pv_generation_mw.
+        data_tests:
+          - not_null
+      - name: hour_count
+        description: >
+          UTC hours with both generation and weather; 23, 24 or 25 for a fully covered
+          Europe/Warsaw day, fewer where weather data is missing.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 25
+          # Partial days are expected wherever weather coverage has gaps: the archive and the
+          # current-hour API do not overlap yet (ADR 0021, dev runs) and ingestion runs only while
+          # the laptop is on. Warn, so they are visible without failing the build.
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 23
+              config:
+                severity: warn
+
 unit_tests:
   - name: test_mart_cheapest_windows_on_dst_days
     description: >
@@ -316,3 +385,98 @@ unit_tests:
             cast(10 as decimal(12, 5)) as avg_wind_generation_mw,
             cast(20 as decimal(12, 5)) as avg_demand_mw,
             cast(2 as bigint) as period_count
+
+  - name: test_mart_weather_vs_generation_hourly_aggregation
+    description: >
+      Hour 10:00 UTC on 2026-04-05 has 4 periods (wind 10, 20, 30, 40; PV 0, 4, 8, 12), so it
+      counts with wind 25 and PV 6. Hour 11:00 has 3 periods and is dropped. Hour 10:00 has two
+      stations, one with null wind and cloud: temperature (2 + 4) / 2 = 3, wind 6 and cloud 8
+      from the other station alone, and both stations count, so avg_station_count is 2 and
+      has_full_station_coverage is false. Hour 12:00 has weather but no generation and does
+      not count, so hour_count is 1. On 2026-04-06 one hour has exactly 40 stations, the
+      threshold, so has_full_station_coverage is true.
+    model: mart_weather_vs_generation
+    given:
+      - input: ref('fct_grid_generation')
+        format: sql
+        rows: |
+          select
+              period_start_utc,
+              period_start_utc + interval 15 minutes as period_end_utc,
+              business_date,
+              cast(null as timestamp_ntz) as period_start_local,
+              cast(pv_generation_mw as decimal(12, 5)) as pv_generation_mw,
+              cast(wind_generation_mw as decimal(12, 5)) as wind_generation_mw,
+              cast(1000 as decimal(12, 5)) as demand_mw
+          from values
+              (timestamp '2026-04-05 10:00:00+00:00', date '2026-04-05', 0, 10),
+              (timestamp '2026-04-05 10:15:00+00:00', date '2026-04-05', 4, 20),
+              (timestamp '2026-04-05 10:30:00+00:00', date '2026-04-05', 8, 30),
+              (timestamp '2026-04-05 10:45:00+00:00', date '2026-04-05', 12, 40),
+              (timestamp '2026-04-05 11:00:00+00:00', date '2026-04-05', 500, 500),
+              (timestamp '2026-04-05 11:15:00+00:00', date '2026-04-05', 500, 500),
+              (timestamp '2026-04-05 11:30:00+00:00', date '2026-04-05', 500, 500),
+              (timestamp '2026-04-06 10:00:00+00:00', date '2026-04-06', 0, 0),
+              (timestamp '2026-04-06 10:15:00+00:00', date '2026-04-06', 0, 0),
+              (timestamp '2026-04-06 10:30:00+00:00', date '2026-04-06', 0, 0),
+              (timestamp '2026-04-06 10:45:00+00:00', date '2026-04-06', 0, 0)
+              as grid (period_start_utc, business_date, pv_generation_mw, wind_generation_mw)
+      - input: ref('stg_imgw__weather_hourly')
+        format: sql
+        rows: |
+          select
+              station_id,
+              station_id as source_station_code,
+              station_id as station_name,
+              observed_at_utc,
+              cast(temperature_c as decimal(4, 1)) as temperature_c,
+              cast(wind_speed_ms as decimal(4, 1)) as wind_speed_ms,
+              cast(cloud_cover_oktas as int) as cloud_cover_oktas,
+              false as is_sky_obscured,
+              'archive' as source,
+              'test' as source_run_id,
+              timestamp '2026-04-06 00:00:00+00:00' as bronze_ingested_at_utc
+          from (
+              select *
+              from values
+                  ('100', timestamp '2026-04-05 10:00:00+00:00', 2, 6, 8),
+                  ('200', timestamp '2026-04-05 10:00:00+00:00', 4, null, null),
+                  ('100', timestamp '2026-04-05 11:00:00+00:00', 30, 30, 0),
+                  ('100', timestamp '2026-04-05 12:00:00+00:00', 30, 30, 0)
+                  as weather (
+                      station_id, observed_at_utc, temperature_c, wind_speed_ms,
+                      cloud_cover_oktas
+                  )
+              union all
+              select
+                  lpad(cast(station_number as string), 3, '0'),
+                  timestamp '2026-04-06 10:00:00+00:00',
+                  1,
+                  1,
+                  1
+              from (select explode(sequence(1, 40)) as station_number) as stations
+          ) as weather
+    expect:
+      format: sql
+      rows: |
+        select
+            date '2026-04-05' as business_date,
+            cast(6 as decimal(8, 4)) as avg_wind_speed_ms,
+            cast(8 as decimal(8, 4)) as avg_cloud_cover_oktas,
+            cast(3 as decimal(8, 4)) as avg_temperature_c,
+            cast(2 as decimal(8, 4)) as avg_station_count,
+            false as has_full_station_coverage,
+            cast(25 as decimal(12, 5)) as avg_wind_generation_mw,
+            cast(6 as decimal(12, 5)) as avg_pv_generation_mw,
+            cast(1 as bigint) as hour_count
+        union all
+        select
+            date '2026-04-06',
+            cast(1 as decimal(8, 4)),
+            cast(1 as decimal(8, 4)),
+            cast(1 as decimal(8, 4)),
+            cast(40 as decimal(8, 4)),
+            true,
+            cast(0 as decimal(12, 5)),
+            cast(0 as decimal(12, 5)),
+            cast(1 as bigint)

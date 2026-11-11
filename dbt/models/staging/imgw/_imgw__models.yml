@@ -1,0 +1,42 @@
+version: 2
+
+models:
+  - name: stg_imgw__weather_hourly
+    description: >
+      IMGW synoptic observations per station and UTC hour, one row per station and hour, from
+      silver weather_hourly with explicit columns and types.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - station_id
+              - observed_at_utc
+    columns:
+      - name: station_id
+        description: Three-digit IMGW station number that links the archive and the API (ADR 0021).
+        data_tests:
+          - not_null
+      - name: source_station_code
+        description: Station code as the winning source sent it (API id_stacji or archive NSP).
+      - name: station_name
+        description: Station name as the winning source spelled it.
+      - name: observed_at_utc
+        description: Observation hour, UTC (ADR 0021, Decision 2).
+        data_tests:
+          - not_null
+      - name: temperature_c
+        description: Air temperature in degrees Celsius; null when not measured.
+      - name: wind_speed_ms
+        description: Wind speed in m/s; null when not measured.
+      - name: cloud_cover_oktas
+        description: >
+          Total cloud cover in oktas, 0 to 8; null when not measured, when the sky is obscured
+          and for every current-hour (API) row.
+      - name: is_sky_obscured
+        description: True for archive NOG code 9; null when NOG is missing and for API rows.
+      - name: source
+        description: archive or current.
+      - name: source_run_id
+        description: Raw run_id of the run the row's values came from.
+      - name: bronze_ingested_at_utc
+        description: When bronze loaded the source, UTC.
