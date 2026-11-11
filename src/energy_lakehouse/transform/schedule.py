@@ -18,10 +18,11 @@ SILVER = "silver"
 GOLD = "gold"
 LAYERS = (BRONZE, SILVER, GOLD)
 # silver-{env} loads energy_price from rce-pln (ADR 0014) or grid_generation from his-wlk-cal
-# (ADR 0018), over the dates the bronze run of the same report covers. gold-{env} takes no
-# report; it is triggered once, under rce-pln (ADR 0013, amendments 2026-11-09).
+# (ADR 0018) over the dates the bronze run of the same report covers, and weather_hourly from
+# synop (ADR 0021) over a wider range. gold-{env} takes no report; it is triggered once, under
+# rce-pln (ADR 0013, amendments).
 LAYER_REPORTS = {
-    SILVER: frozenset({(PSE, "rce-pln"), (PSE, "his-wlk-cal")}),
+    SILVER: frozenset({(PSE, "rce-pln"), (PSE, "his-wlk-cal"), (IMGW, SYNOP)}),
     GOLD: frozenset({(PSE, "rce-pln")}),
 }
 
@@ -35,7 +36,9 @@ class JobRequest:
     to_date: date | None
 
 
-def build_scheduled_request(source: str, report: str, run_time: datetime) -> JobRequest:
+def build_scheduled_request(
+    source: str, report: str, run_time: datetime, layer: str = BRONZE
+) -> JobRequest:
     _check_known(source, report)
     if (source, report) in UNDATED_REPORTS:
         return JobRequest(source, report, None, None)
@@ -48,7 +51,16 @@ def build_scheduled_request(source: str, report: str, run_time: datetime) -> Job
             msg = f"expected a timezone-aware datetime, got {run_time!r}"
             raise ValueError(msg)
         end = run_time.astimezone(UTC).date()
+        if layer == SILVER:
+            # The monthly archive file of the previous month is published and replaced during the
+            # current month (ADR 0006 F2, ADR 0007 F20); its rows must replace the current-hour
+            # rows of the same hours (ADR 0013, amendment 2026-11-11).
+            return JobRequest(source, report, _first_day_of_previous_month(end), end)
     return JobRequest(source, report, end - LOOKBACK, end)
+
+
+def _first_day_of_previous_month(day: date) -> date:
+    return (day.replace(day=1) - timedelta(days=1)).replace(day=1)
 
 
 def build_manual_request(

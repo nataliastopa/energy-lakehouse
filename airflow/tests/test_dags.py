@@ -96,9 +96,10 @@ class TestDagBag(unittest.TestCase):
             "silver_energy_price",
             "his_wlk_cal",
             "silver_grid_generation",
-            "gold",
             "synop",
             "synop_archive",
+            "silver_weather",
+            "gold",
         ]
         assert set(dag.task_ids) == set(order)
         assert dag.get_task(order[0]).upstream_task_ids == set()
@@ -202,6 +203,9 @@ class TestCommands(unittest.TestCase):
         )
         assert render("transform", "silver_grid_generation", end) == (
             f"{TRANSFORM_CLI} scheduled pse his-wlk-cal 2026-10-25T15:30:00Z --layer silver"
+        )
+        assert render("transform", "silver_weather", end) == (
+            f"{TRANSFORM_CLI} scheduled imgw synop 2026-10-25T15:30:00Z --layer silver"
         )
         assert render("transform", "gold", end) == (
             f"{TRANSFORM_CLI} scheduled pse rce-pln 2026-10-25T15:30:00Z --layer gold"

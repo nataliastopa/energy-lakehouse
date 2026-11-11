@@ -38,11 +38,6 @@ def transform() -> None:
     def silver_grid_generation(data_interval_end: datetime) -> str:
         return f"{transform_command('pse', 'his-wlk-cal', data_interval_end)} --layer silver"
 
-    # After both silver tasks, so gold reads refreshed silver tables; gold takes no dates.
-    @task.bash(skip_on_exit_code=None)
-    def gold(data_interval_end: datetime) -> str:
-        return f"{transform_command('pse', 'rce-pln', data_interval_end)} --layer gold"
-
     @task.bash(skip_on_exit_code=None)
     def synop(data_interval_end: datetime) -> str:
         return transform_command("imgw", "synop", data_interval_end)
@@ -51,14 +46,25 @@ def transform() -> None:
     def synop_archive(data_interval_end: datetime) -> str:
         return transform_command("imgw", "synop_archive", data_interval_end)
 
+    # After both bronze IMGW tasks: weather_hourly merges current hours and archive files.
+    @task.bash(skip_on_exit_code=None)
+    def silver_weather(data_interval_end: datetime) -> str:
+        return f"{transform_command('imgw', 'synop', data_interval_end)} --layer silver"
+
+    # Last, so gold reads every refreshed silver table; gold takes no dates.
+    @task.bash(skip_on_exit_code=None)
+    def gold(data_interval_end: datetime) -> str:
+        return f"{transform_command('pse', 'rce-pln', data_interval_end)} --layer gold"
+
     (
         rce_pln()
         >> silver_energy_price()
         >> his_wlk_cal()
         >> silver_grid_generation()
-        >> gold()
         >> synop()
         >> synop_archive()
+        >> silver_weather()
+        >> gold()
     )
 
 

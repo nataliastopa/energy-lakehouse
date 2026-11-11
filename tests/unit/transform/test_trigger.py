@@ -143,6 +143,20 @@ def test_silver_passes_the_report_of_the_request(jobs) -> None:
     ]
 
 
+def test_silver_synop_passes_report_synop_and_its_range(jobs, caplog) -> None:
+    caplog.set_level(logging.INFO)
+    request = JobRequest("imgw", "synop", date(2026, 10, 1), date(2026, 11, 6))
+
+    run_silver(jobs, "dev", request)
+
+    assert jobs.listed_names == ["silver-dev"]
+    assert jobs.started == [
+        (42, {"report": "synop", "from_date": "2026-10-01", "to_date": "2026-11-06"})
+    ]
+    identity = "run_id=7001 source=imgw report=synop partition=2026-10-01..2026-11-06"
+    assert f"silver-dev succeeded: {identity}" in caplog.messages
+
+
 def test_silver_timeout_cancels_the_run_and_fails(jobs) -> None:
     jobs.outcome = TimeoutError("timed out after 0:15:00")
 

@@ -59,6 +59,48 @@ def test_synop_uses_the_utc_date_not_the_warsaw_date() -> None:
     assert build_scheduled_request("imgw", "synop", run_time).to_date == date(2026, 11, 6)
 
 
+@pytest.mark.parametrize(
+    ("run_time", "from_date", "to_date"),
+    [
+        (WINTER, date(2026, 10, 1), date(2026, 11, 6)),
+        # 00:30 Warsaw on 2026-12-01 is still November in UTC, so October is the previous month.
+        (datetime(2026, 12, 1, 0, 30, tzinfo=WARSAW), date(2026, 10, 1), date(2026, 11, 30)),
+        (datetime(2026, 12, 1, 15, 30, tzinfo=UTC), date(2026, 11, 1), date(2026, 12, 1)),
+        (datetime(2026, 3, 1, 15, 30, tzinfo=UTC), date(2026, 2, 1), date(2026, 3, 1)),
+        (datetime(2027, 1, 1, 15, 30, tzinfo=UTC), date(2026, 12, 1), date(2027, 1, 1)),
+        (datetime(2027, 1, 31, 15, 30, tzinfo=UTC), date(2026, 12, 1), date(2027, 1, 31)),
+    ],
+)
+def test_silver_synop_starts_on_the_first_day_of_the_previous_utc_month(
+    run_time, from_date, to_date
+) -> None:
+    assert build_scheduled_request("imgw", "synop", run_time, layer="silver") == JobRequest(
+        "imgw", "synop", from_date, to_date
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "report"), [("pse", "rce-pln"), ("pse", "his-wlk-cal"), ("imgw", "synop")]
+)
+def test_layer_changes_no_range_but_silver_synop(source, report) -> None:
+    bronze = build_scheduled_request(source, report, WINTER)
+
+    assert build_scheduled_request(source, report, WINTER, layer="bronze") == bronze
+    assert build_scheduled_request(source, report, WINTER, layer="gold") == bronze
+    if report != "synop":
+        assert build_scheduled_request(source, report, WINTER, layer="silver") == bronze
+
+
+def test_silver_synop_rejects_naive_run_time() -> None:
+    with pytest.raises(ValueError, match="timezone-aware"):
+        build_scheduled_request(
+            "imgw",
+            "synop",
+            datetime(2026, 11, 6, 15, 30),  # noqa: DTZ001
+            layer="silver",
+        )
+
+
 def test_archive_takes_no_dates() -> None:
     assert build_scheduled_request("imgw", "synop_archive", WINTER) == JobRequest(
         "imgw", "synop_archive", None, None
@@ -110,6 +152,7 @@ def test_manual_rejects_invalid_requests(source, report, from_date, to_date, mes
         ("bronze", "imgw", "synop_archive"),
         ("silver", "pse", "rce-pln"),
         ("silver", "pse", "his-wlk-cal"),
+        ("silver", "imgw", "synop"),
         ("gold", "pse", "rce-pln"),
     ],
 )
@@ -117,10 +160,9 @@ def test_check_layer_accepts(layer, source, report) -> None:
     check_layer(layer, source, report)
 
 
-@pytest.mark.parametrize(("source", "report"), [("imgw", "synop"), ("imgw", "synop_archive")])
-def test_silver_layer_takes_only_pse_reports(source, report) -> None:
-    with pytest.raises(ValueError, match=f"layer silver has no job for {source}/{report}"):
-        check_layer("silver", source, report)
+def test_silver_layer_rejects_the_archive() -> None:
+    with pytest.raises(ValueError, match="layer silver has no job for imgw/synop_archive"):
+        check_layer("silver", "imgw", "synop_archive")
 
 
 @pytest.mark.parametrize(

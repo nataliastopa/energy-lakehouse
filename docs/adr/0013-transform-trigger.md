@@ -175,3 +175,36 @@ image needs a rebuild before the venv has the new module.
   the wait, cancel and success rule are unchanged.
 - D4. No new permission: the ingest principal already has `CAN_MANAGE_RUN` on `silver-{env}` (B4).
 - D5. As in Consequences, the Airflow image needs a rebuild before the new task can run.
+
+### 2026-11-11: silver weather (#99)
+
+- E1. `transform` gets an eighth task, `silver_weather`, after both bronze IMGW tasks, and `gold`
+  moves to the end:
+  `rce_pln >> silver_energy_price >> his_wlk_cal >> silver_grid_generation >> synop >>
+  synop_archive >> silver_weather >> gold`. `weather_hourly` merges current hours and archive
+  files (ADR 0021, decision 4), so it runs once both bronze tables are loaded. Gold runs last
+  because the weather mart (ADR 0022) reads silver `weather_hourly`; D1's reason, gold after every
+  silver table it reads, now covers three tables. The chain stays sequential because of the Free
+  Edition quota.
+- E2. `--layer silver` is accepted for `pse/rce-pln`, `pse/his-wlk-cal` and `imgw/synop`;
+  `imgw/synop_archive` and other reports still exit with code 2, and `--layer gold` stays
+  `pse/rce-pln` only. The task runs `scheduled imgw synop <run_time> --layer silver`.
+- E3. Unlike B2 and D2, the silver synop range is not the bronze one. It runs from the first day
+  of the month before the UTC month of the run time to the UTC date of the run time, both
+  included (IMGW hours are UTC, ADR 0005). The monthly archive file of the previous month is
+  published around the 5th working day after the month ends and replaced during the following
+  weeks (ADR 0006, F2: `2026_09_s.zip` logged on 2026-10-06, 10-16, 10-23 and 10-30; ADR 0007,
+  F20). Silver filters archive versions by the month their file covers (ADR 0021, decision 5), so
+  a 7-day range would miss a newly published or replaced previous-month file, and its rows would
+  never replace the current rows of the same hours. Covering the whole previous month picks up
+  every version published during the current month; the current month is covered for the
+  current-hour runs. In January the range starts on 1 December of the previous year. Bronze
+  ranges (decision 1) are unchanged.
+- E4. `silver-{env}` is started with `report=synop` and that range, through the same code path as
+  D3. No new permission (B4).
+- E5. Duration: a manual trigger in `airflow-scheduler` from this branch,
+  `scheduled imgw synop 2026-11-11T15:30:00Z --layer silver`, started `silver-dev` run
+  <id>, which ended `SUCCESS` over partition 2026-10-01..2026-11-11 (42 days) in about
+  1.5 minutes end to end. A 62-day range is expected to stay well under the 15-minute wait.
+  `make airflow-test`: 23 tests OK.
+- E6. As in Consequences, the Airflow image needs a rebuild before the new task can run.

@@ -66,8 +66,8 @@ def parse_args(argv: Sequence[str] | None) -> tuple[str, JobRequest]:
     manual.add_argument("--from-date", type=_parse_date, help="YYYY-MM-DD, included")
     manual.add_argument("--to-date", type=_parse_date, help="YYYY-MM-DD, included")
     for command in (scheduled, manual):
-        # Silver takes the dates the bronze run of the same report covers; gold takes none
-        # (ADR 0013, amendments).
+        # Silver takes the dates the bronze run of the same PSE report covers, or the previous
+        # and current UTC month for synop; gold takes none (ADR 0013, amendments).
         command.add_argument(
             "--layer", choices=LAYERS, default=BRONZE, help="job to run, default bronze"
         )
@@ -76,7 +76,10 @@ def parse_args(argv: Sequence[str] | None) -> tuple[str, JobRequest]:
         check_layer(namespace.layer, namespace.source, namespace.report)
         if namespace.command == SCHEDULED_COMMAND:
             request = build_scheduled_request(
-                namespace.source, namespace.report, parse_iso_utc_datetime(namespace.run_time)
+                namespace.source,
+                namespace.report,
+                parse_iso_utc_datetime(namespace.run_time),
+                namespace.layer,
             )
         else:
             request = build_manual_request(
