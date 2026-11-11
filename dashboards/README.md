@@ -110,18 +110,21 @@ databricks bundle generate dashboard --existing-id <id> --key energy_prices \
   creating a second one. The flag exists in CLI v1.23.0 but is hidden from `--help`.
 
 The generated YAML has only `display_name`, `warehouse_id` (a literal ID) and `file_path`. Edit it
-by hand to:
+by hand to the form below. The dashboard is defined under the `dev` target only, so prod gets no
+copy ([ADR 0023](../docs/adr/0023-prod-release.md), amendment 2026-11-11):
 
 ```yaml
-resources:
-  dashboards:
-    energy_prices:
-      display_name: "<as generated>"
-      file_path: ../dashboards/energy_prices.lvdash.json
-      warehouse_id: ${var.sql_warehouse_id}
-      dataset_catalog: workspace
-      dataset_schema: ${bundle.target}_gold
-      embed_credentials: false
+targets:
+  dev:
+    resources:
+      dashboards:
+        energy_prices:
+          display_name: "<as generated>"
+          file_path: ../dashboards/energy_prices.lvdash.json
+          warehouse_id: ${var.sql_warehouse_id}
+          dataset_catalog: workspace
+          dataset_schema: ${bundle.target}_gold
+          embed_credentials: false
 ```
 
 ## 5. Re-sync after a UI change

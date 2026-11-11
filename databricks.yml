@@ -35,7 +35,6 @@ artifacts:
     path: .
 
 targets:
-  # A prod target is added after the prod transform service principal exists.
   dev:
     default: true
     variables:
@@ -45,6 +44,35 @@ targets:
       ingest_service_principal: "<id>"
       # "Serverless Starter Warehouse", the one warehouse Free Edition allows. The transform
       # principal uses it through the users group's CAN_USE (ADR 0015).
+      sql_warehouse_id: "<id>"
+      # The deploying user, so no address is written into the public repository (ADR 0020).
+      alert_email: ${workspace.current_user.userName}
+    run_as:
+      service_principal_name: ${var.transform_service_principal}
+    permissions:
+      # Without it the bundle folder's own CAN_MANAGE for the deployer is not declared.
+      - level: CAN_MANAGE
+        user_name: ${workspace.current_user.userName}
+      # The run_as principal reads the deployed wheel from the deployer's bundle folder.
+      - level: CAN_VIEW
+        service_principal_name: ${var.transform_service_principal}
+  # Deployed only from a tagged main commit, after dev (ADR 0023).
+  prod:
+    mode: production
+    # Production mode asks for an explicit root_path so only one copy is deployed; this is the
+    # default path, written out (CLI v1.23.0, validate_target_mode.go).
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    # Deploy refuses any other branch; a checked-out release tag has no branch and passes
+    # (ADR 0023, amendment 2026-11-11).
+    git:
+      branch: main
+    variables:
+      # Terraform output transform_service_principal_application_ids["prod"] (infra/databricks).
+      transform_service_principal: "<id>"
+      # energy-lakehouse-prod-ingest (ADR 0023).
+      ingest_service_principal: "<id>"
+      # The same single Free Edition warehouse as dev (ADR 0015).
       sql_warehouse_id: "<id>"
       # The deploying user, so no address is written into the public repository (ADR 0020).
       alert_email: ${workspace.current_user.userName}
