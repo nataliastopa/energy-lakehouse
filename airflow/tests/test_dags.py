@@ -1,12 +1,15 @@
 import logging
+import os
 import unittest
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 from zoneinfo import ZoneInfo
 
 import pendulum
+import requests
 from airflow import settings
 from airflow.dag_processing.dagbag import BundleDagBag
 from airflow.sdk import DAG
@@ -20,6 +23,8 @@ BAG = BundleDagBag(dag_folder=DAGS_FOLDER, bundle_path=DAGS_FOLDER)
 CLI = "/opt/energy-lakehouse/venv/bin/python -m energy_lakehouse.ingestion"
 TRANSFORM_CLI = "/opt/energy-lakehouse/venv/bin/python -m energy_lakehouse.transform"
 WARSAW = ZoneInfo("Europe/Warsaw")
+NTFY_TOPIC_VARIABLE = "ENERGY_LAKEHOUSE_NTFY_TOPIC"
+LOG_URL = "http://localhost:8080/dags/ingest_imgw/runs/scheduled__x/tasks/synop?try_number=2"
 
 
 def get_dag(dag_id: str) -> DAG:
@@ -234,9 +239,13 @@ class TestDefaultArgs(unittest.TestCase):
         callbacks = task.on_failure_callback
         assert isinstance(callbacks, list)
         assert len(callbacks) == 1
-        ti = SimpleNamespace(dag_id="ingest_imgw", task_id="synop", run_id="scheduled__x")
-        with self.assertLogs(level=logging.ERROR) as logs:
-            callbacks[0]({"ti": ti})
+        with (
+            mock.patch.dict(os.environ, {NTFY_TOPIC_VARIABLE: ""}),
+            mock.patch("requests.post") as post,
+            self.assertLogs(level=logging.ERROR) as logs,
+        ):
+            callbacks[0]({"ti": failed_ti()})
+        post.assert_not_called()
         assert len(logs.records) == 1
         assert logs.records[0].getMessage() == (
             "task failed: dag_id=ingest_imgw task_id=synop run_id=scheduled__x"
@@ -244,6 +253,72 @@ class TestDefaultArgs(unittest.TestCase):
         for dag in BAG.dags.values():
             for other in dag.tasks:
                 assert other.on_failure_callback == callbacks
+
+
+def failed_ti(**fields: object) -> SimpleNamespace:
+    return SimpleNamespace(
+        dag_id="ingest_imgw", task_id="synop", run_id="scheduled__x", try_number=2, **fields
+    )
+
+
+def run_failure_callback(ti: SimpleNamespace, topic: str, post: mock.Mock) -> None:
+    callback = get_dag("ingest_imgw").get_task("synop").on_failure_callback[0]
+    with (
+        mock.patch.dict(os.environ, {NTFY_TOPIC_VARIABLE: topic}),
+        mock.patch("requests.post", post),
+    ):
+        callback({"ti": ti})
+
+
+class TestFailureAlert(unittest.TestCase):
+    def test_posts_only_run_identity_and_log_url(self):
+        post = mock.Mock()
+        run_failure_callback(failed_ti(log_url=LOG_URL, extra="not sent"), "alerts-x1", post)
+        post.assert_called_once_with(
+            "https://ntfy.sh/alerts-x1",
+            data=(
+                "dag_id=ingest_imgw\n"
+                "task_id=synop\n"
+                "run_id=scheduled__x\n"
+                "try_number=2\n"
+                f"log_url={LOG_URL}"
+            ).encode(),
+            headers={"X-Title": "Airflow task failed", "X-Priority": "4"},
+            timeout=10,
+        )
+        post.return_value.raise_for_status.assert_called_once_with()
+
+    def test_message_without_log_url(self):
+        post = mock.Mock()
+        run_failure_callback(failed_ti(), "alerts-x1", post)
+        assert post.call_args.kwargs["data"] == (
+            b"dag_id=ingest_imgw\ntask_id=synop\nrun_id=scheduled__x\ntry_number=2"
+        )
+
+    def test_empty_topic_sends_nothing(self):
+        post = mock.Mock()
+        with self.assertLogs(level=logging.WARNING) as logs:
+            run_failure_callback(failed_ti(log_url=LOG_URL), "", post)
+        post.assert_not_called()
+        assert any(NTFY_TOPIC_VARIABLE in record.getMessage() for record in logs.records)
+
+    def test_request_errors_do_not_raise_and_hide_the_topic(self):
+        http_error = mock.Mock()
+        http_error.return_value.raise_for_status.side_effect = requests.HTTPError(
+            "500 Server Error for url: https://ntfy.sh/alerts-x1"
+        )
+        failures = {
+            "ConnectionError": mock.Mock(
+                side_effect=requests.ConnectionError("https://ntfy.sh/alerts-x1")
+            ),
+            "Timeout": mock.Mock(side_effect=requests.Timeout("https://ntfy.sh/alerts-x1")),
+            "HTTPError": http_error,
+        }
+        for name, post in failures.items():
+            with self.subTest(name), self.assertLogs(level=logging.WARNING) as logs:
+                run_failure_callback(failed_ti(log_url=LOG_URL), "alerts-x1", post)
+            warnings = [r.getMessage() for r in logs.records if r.levelno == logging.WARNING]
+            assert warnings == [f"failure alert not sent: {name}"]
 
 
 if __name__ == "__main__":

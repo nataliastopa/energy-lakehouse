@@ -159,8 +159,9 @@ tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills P
   margin and distribution fees ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
 - Only dev is deployed; the bundle has no prod target yet
   ([ADR 0011](docs/adr/0011-databricks-job-deployment.md)).
-- Next: silver tables for grid generation and weather, alerts on failed runs,
-  and a prod deployment.
+- Failed runs alert by email (Databricks jobs) and, if `ENERGY_LAKEHOUSE_NTFY_TOPIC` is set in
+  `.env`, by ntfy (Airflow tasks); dev only, unverified end to end ([ADR 0020](docs/adr/0020-alerts.md)).
+- Next: silver tables for grid generation and weather, and a prod deployment.
 
 ## Repository layout
 

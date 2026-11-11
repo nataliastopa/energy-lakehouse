@@ -31,7 +31,8 @@ energy-lakehouse/
 │   ├── check_timezone.py             # build step: Europe/Warsaw offsets on both 2026 DST days
 │   ├── create_databricks_profile.sh  # service principal secret into the profile file outside the repo
 │   ├── dags/
-│   │   ├── ingestion_defaults.py     # venv CLI path, default_args, failure log, data_interval_end in UTC
+│   │   ├── ingestion_defaults.py     # venv CLI path, default_args, failure log and ntfy alert (ADR 0020),
+│   │   │                             # data_interval_end in UTC
 │   │   ├── ingest_pse.py             # rce_pln and his_wlk_cal, 16:00 Europe/Warsaw, catchup from go-live
 │   │   ├── ingest_imgw.py            # synop, every 15 minutes
 │   │   ├── ingest_imgw_archive.py    # archive, 16:00 Europe/Warsaw
@@ -407,6 +408,10 @@ exception needs an ADR with its reasoning before the code is written.
   `make airflow-profile` again; the script never overwrites an existing file.
 - Airflow's own secrets (Fernet key, JWT secret, UI and Postgres passwords) live in the gitignored
   `.env`, which Compose uses only for interpolation; none has a default in `docker-compose.yml`.
+- The ntfy topic for failure alerts (`ENERGY_LAKEHOUSE_NTFY_TOPIC`, `airflow-scheduler` only) is
+  the only access control on the alert stream: a long random name, kept in `.env`, never in the
+  repository. It is low-sensitivity, because alerts carry only run identity and a log link
+  ([ADR 0020](adr/0020-alerts.md)).
 - CI holds no cloud credentials, runs with a read-only `GITHUB_TOKEN` and does not persist checkout
   credentials.
 - If a secret leaks: revoke it first, then clean up the history.

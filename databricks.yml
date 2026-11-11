@@ -12,6 +12,8 @@ variables:
     description: Application ID of the ingest service principal, which Airflow triggers jobs as.
   sql_warehouse_id:
     description: ID of the SQL warehouse the gold job's dbt task runs SQL on (ADR 0015).
+  alert_email:
+    description: Address that gets an email when a bronze, silver or gold run fails (ADR 0020).
 
 # The wheel tasks need only the wheel, which deploys under artifact_path, not through sync; the
 # gold dbt task needs dbt/. Patterns follow .gitignore syntax and filter the files under
@@ -44,6 +46,8 @@ targets:
       # "Serverless Starter Warehouse", the one warehouse Free Edition allows. The transform
       # principal uses it through the users group's CAN_USE (ADR 0015).
       sql_warehouse_id: "<id>"
+      # The deploying user, so no address is written into the public repository (ADR 0020).
+      alert_email: ${workspace.current_user.userName}
     run_as:
       service_principal_name: ${var.transform_service_principal}
     permissions:

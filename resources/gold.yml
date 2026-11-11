@@ -7,6 +7,9 @@ resources:
       permissions:
         - level: CAN_MANAGE_RUN
           service_principal_name: ${var.ingest_service_principal}
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
       tasks:
         - task_key: dbt
           environment_key: default

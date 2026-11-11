@@ -79,6 +79,8 @@ services:
       ENERGY_LAKEHOUSE_ENVIRONMENT: dev
       ENERGY_LAKEHOUSE_DATABRICKS_PROFILE: energy-lakehouse-dev-ingest
       DATABRICKS_CONFIG_FILE: /run/energy-lakehouse/databrickscfg
+      # Optional: empty sends no alert, only a warning in the task log (ADR 0020).
+      ENERGY_LAKEHOUSE_NTFY_TOPIC: ${ENERGY_LAKEHOUSE_NTFY_TOPIC:-}
     volumes:
       - ./airflow/dags:/opt/airflow/dags:ro
       - airflow-logs:/opt/airflow/logs
