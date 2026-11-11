@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-11-09)
+
+Identifiers redacted before publication (2026-11-11).
 
 ## Date
 

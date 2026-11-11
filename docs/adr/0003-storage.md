@@ -4,6 +4,8 @@
 
 Accepted
 
+Identifiers redacted before publication (2026-11-11).
+
 ## Date
 
 2026-11-04
@@ -28,8 +30,8 @@ Environment:
   https://learn.microsoft.com/en-us/azure/databricks/connect/unity-catalog/cloud-storage/external-locations-adls
 - Our user has `CREATE_STORAGE_CREDENTIAL` and `CREATE_EXTERNAL_LOCATION` on the metastore, so
   privileges were not the limiting factor.
-- The Azure subscription ("Azure for Students") and its directory belong to the university tenant
-  (<email>). The subscription allows deployments only in `italynorth`, `polandcentral`,
+- The Azure subscription ("Azure for Students") and its directory belong to the university tenant.
+  The subscription allows deployments only in `italynorth`, `polandcentral`,
   `belgiumcentral`, `swedencentral` and `germanywestcentral`. The tenant's authorization policy has
   `defaultUserRolePermissions.allowedToCreateApps = true`; creating an app registration was not
   attempted.
@@ -88,7 +90,7 @@ with the Databricks SDK. Databricks never reads Azure storage.
 ## Consequences
 
 - No Azure storage credential is stored in Databricks, and there is no token to rotate.
-- Azure is used only for the Terraform state backend (and later for deploying the API project).
+- Azure is used only for the Terraform state backend.
 - Raw data lives inside the Databricks Free Edition workspace. Free Edition can delete inactive
   accounts ("Databricks may delete Free Edition accounts that are inactive for a prolonged period."
   Source: https://docs.databricks.com/aws/en/getting-started/free-edition-limitations), so raw is

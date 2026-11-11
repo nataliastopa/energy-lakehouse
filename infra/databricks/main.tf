@@ -16,13 +16,6 @@ resource "databricks_volume" "landing" {
   comment      = "Landing zone for raw files uploaded by Airflow (ADR 0003)."
 }
 
-# Created by hand in the ADR 0007 spike, so it is imported rather than created.
-import {
-  for_each = local.ingest_service_principal_ids
-  to       = databricks_service_principal.ingest[each.key]
-  id       = each.value
-}
-
 resource "databricks_service_principal" "ingest" {
   for_each = local.environments
 
@@ -140,7 +133,7 @@ resource "databricks_grant" "admin_dev_layer_schema" {
 resource "databricks_access_control_rule_set" "transform" {
   for_each = local.environments
 
-  name = "accounts/${local.account_id}/servicePrincipals/${databricks_service_principal.transform[each.key].application_id}/ruleSets/default"
+  name = "accounts/${var.databricks_account_id}/servicePrincipals/${databricks_service_principal.transform[each.key].application_id}/ruleSets/default"
 
   # Present before Terraform: the creator of a service principal becomes its manager. Kept so
   # the admin can still manage it.

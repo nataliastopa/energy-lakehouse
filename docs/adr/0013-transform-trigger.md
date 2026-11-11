@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-11-11)
+
+Identifiers redacted before publication (2026-11-11).
 
 ## Date
 
@@ -131,7 +133,8 @@ image needs a rebuild before the venv has the new module.
   calculation. `--layer silver` is accepted only for `pse/rce-pln` (exit code 2 otherwise).
 - B3. Silver is found by exact name `silver-{environment}` and started with only `from_date` and
   `to_date`. The wait, the cancel on timeout and "success only on `SUCCESS`" are the same code
-  path as bronze (decision 1).
+  path as bronze (decision 1). Superseded in part by ADR 0018 (decision 4) and D3 below:
+  `report` is now passed as well.
 - B4. `resources/silver.yml` grants the ingest principal `CAN_MANAGE_RUN`, as decision 2 does for
   bronze.
 - B5. Duration: on dev, `silver-dev` over 3 business dates took about 1.5 minutes (2026-11-07

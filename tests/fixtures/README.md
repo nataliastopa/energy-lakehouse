@@ -483,8 +483,18 @@ Source: "Regulamin udostępniania danych IMGW-PIB" on `https://danepubliczne.img
   described as fraud under art. 286 of the Criminal Code.
 - `cel prywatny` (private purpose) is defined as private, non-profit use, including master's and
   doctoral theses.
-- **Open question, not resolved here:** whether IMGW synoptic data count as "high-value data" under
-  Regulation (EU) 2023/138. The regulation has a meteorological category (from general knowledge,
-  the regulation text was not fetched in this spike), but IMGW does not say on
-  this page which of its datasets it treats as high-value. This decides whether the project may use
-  the data beyond private purposes.
+- **High-value data, resolved 2026-11-11 (our inference):** Commission Implementing Regulation
+  (EU) 2023/138 (https://eur-lex.europa.eu/eli/reg_impl/2023/138/oj) lists among the
+  meteorological high-value datasets "Observations data measured by weather stations" and
+  "Climate data: validated observations" (category names as listed on
+  https://data.europa.eu/en/hvd-dashboard, checked 2026-11-11), and refers to the Creative Commons
+  4.0 licence suite for their reuse: recital 12 of the Regulation (OJ L 19, 20.1.2023, p. 43;
+  ELI https://eur-lex.europa.eu/eli/reg_impl/2023/138/oj) reads "It is therefore necessary to
+  refer in this Implementing Regulation to the most recent version of the CC licence suite,
+  namely CC 4.0." The text was read through the mirror https://eu.vlex.com/vid/924508740, which
+  reproduces it. The current-hour `synop` API returns station observations,
+  and the `terminowe/synop` archive holds validated climate observations, so this project treats
+  both as high-value data. IMGW does not label its datasets as high-value on
+  danepubliczne.imgw.pl; the mapping is our inference from the Annex, not an IMGW statement.
+  § 5 ust. 1 allows high-value data to be used "w każdym celu" (for any purpose), with the
+  attribution of § 5 ust. 3 and, for processed data, § 5 ust. 4 quoted above.

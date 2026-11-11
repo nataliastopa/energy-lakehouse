@@ -91,6 +91,12 @@ One more dataset, added as in section 1, with the `date_range` parameter defined
 
 Connect `date_range` of the dataset to the existing Date range filter.
 
+Add a text widget under widget 8 with the attribution that the IMGW-PIB terms (§ 5 ust. 3 and 4,
+https://danepubliczne.imgw.pl/regulations) require for processed data, verbatim: "Źródłem
+pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.
+Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały
+przetworzone."
+
 | # | Title | Type | Dataset | Fields |
 | --- | --- | --- | --- | --- |
 | 8 | Daily wind speed vs wind generation | Scatter | `wind_vs_wind_generation` | X: `avg_wind_speed_ms`; Y: `avg_wind_generation_mw` (raw values) |

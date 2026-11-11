@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-11-11)
 
 ## Date
 
@@ -301,6 +301,13 @@ Dev runs of `silver-dev` from this branch (Decision 7):
   summit station, at 2026-04-25T23:00 UTC, source `archive`. Plausible for a summit station; no
   data issue.
 
+### 2026-11-11: scheduled in transform (#99)
+
+The Consequence "No DAG runs `--report synop` yet" no longer holds: the `transform` DAG runs
+`silver_weather` (`scheduled imgw synop <run_time> --layer silver`) after the bronze `synop` and
+`synop_archive` tasks and before `gold`, over the previous and current UTC month (ADR 0013,
+amendment 2026-11-11).
+
 ## Sources
 
 Checked 2026-11-11.
@@ -318,10 +325,3 @@ Checked 2026-11-11.
   NOAA copy of WMO code table 2700 (F6)
 - [tests/fixtures/README.md](../../tests/fixtures/README.md) and the fixtures in
   `tests/fixtures/imgw/` (F7, F8, F9)
-
-### 2026-11-11: scheduled in transform (#99)
-
-The Consequence "No DAG runs `--report synop` yet" no longer holds: the `transform` DAG runs
-`silver_weather` (`scheduled imgw synop <run_time> --layer silver`) after the bronze `synop` and
-`synop_archive` tasks and before `gold`, over the previous and current UTC month (ADR 0013,
-amendment 2026-11-11).

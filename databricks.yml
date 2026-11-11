@@ -38,13 +38,20 @@ targets:
   dev:
     default: true
     variables:
-      # Terraform output transform_service_principal_application_ids["dev"] (infra/databricks).
-      transform_service_principal: "<id>"
-      # energy-lakehouse-dev-ingest (ADR 0007, F25).
-      ingest_service_principal: "<id>"
-      # "Serverless Starter Warehouse", the one warehouse Free Edition allows. The transform
+      # Looked up by display name; the CLI resolves a service principal to its application ID,
+      # the form run_as needs. https://docs.databricks.com/aws/en/dev-tools/bundles/variables
+      transform_service_principal:
+        lookup:
+          service_principal: energy-lakehouse-dev-transform
+      # ADR 0007, F25.
+      ingest_service_principal:
+        lookup:
+          service_principal: energy-lakehouse-dev-ingest
+      # The one warehouse Free Edition allows, looked up by name. The transform
       # principal uses it through the users group's CAN_USE (ADR 0015).
-      sql_warehouse_id: "<id>"
+      sql_warehouse_id:
+        lookup:
+          warehouse: Serverless Starter Warehouse
       # The deploying user, so no address is written into the public repository (ADR 0020).
       alert_email: ${workspace.current_user.userName}
     run_as:
@@ -68,12 +75,18 @@ targets:
     git:
       branch: main
     variables:
-      # Terraform output transform_service_principal_application_ids["prod"] (infra/databricks).
-      transform_service_principal: "<id>"
-      # energy-lakehouse-prod-ingest (ADR 0023).
-      ingest_service_principal: "<id>"
+      # Looked up by display name, as on dev.
+      transform_service_principal:
+        lookup:
+          service_principal: energy-lakehouse-prod-transform
+      # ADR 0023.
+      ingest_service_principal:
+        lookup:
+          service_principal: energy-lakehouse-prod-ingest
       # The same single Free Edition warehouse as dev (ADR 0015).
-      sql_warehouse_id: "<id>"
+      sql_warehouse_id:
+        lookup:
+          warehouse: Serverless Starter Warehouse
       # The deploying user, so no address is written into the public repository (ADR 0020).
       alert_email: ${workspace.current_user.userName}
     run_as:

@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars (gitignored); Terraform loads it automatically, also with -chdir.
+# The account id is account_id in `databricks auth describe -p energy-lakehouse`.
+databricks_account_id = "00000000-0000-0000-0000-000000000000"

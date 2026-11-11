@@ -74,7 +74,8 @@ energy-lakehouse/
 │   ├── bootstrap.sh                  # Terraform state storage in Azure; safe to re-run
 │   └── databricks/                   # schemas, raw volumes, ingest and transform service principals and their grants:
 │                                     # versions.tf, backend.tf, providers.tf, main.tf, variables.tf,
-│                                     # outputs.tf, locals.tf, .terraform.lock.hcl
+│                                     # outputs.tf, locals.tf, .terraform.lock.hcl,
+│                                     # terraform.tfvars.example (copied to the gitignored terraform.tfvars)
 ├── resources/                        # bundle job definitions (YAML), ADR 0011
 │   ├── bronze.yml                    # serverless wheel task bronze-{target}: raw runs of any report;
 │   │                                 # CAN_MANAGE_RUN for the ingest service principal (ADR 0013)
@@ -151,7 +152,7 @@ energy-lakehouse/
 ├── .pre-commit-config.yaml
 ├── .python-version
 ├── .sqlfluff                         # Databricks dialect, jinja templater with dbt builtins
-├── databricks.yml                    # bundle, dev target (prod after its service principal), ADR 0011
+├── databricks.yml                    # bundle, dev and prod targets, ADR 0011 and ADR 0023
 ├── docker-compose.yml                # local Airflow, LocalExecutor (ADR 0007)
 ├── Makefile
 ├── pyproject.toml
@@ -447,7 +448,7 @@ Quotations below were checked on 2026-11-04.
   backfill ([ADR 0009](adr/0009-pse-backfill.md)).
 - **Azure for Students has a limited credit.** "Free (no credit card required) with a $100 credit,
   which can be used within 12 months on most Azure products." Consequence: Azure holds only the
-  Terraform state (and later the API project, [ADR 0003](adr/0003-storage.md)); no VMs and no Azure
+  Terraform state ([ADR 0003](adr/0003-storage.md)); no VMs and no Azure
   Databricks.
 
 Sources: https://docs.databricks.com/aws/en/getting-started/free-edition-limitations,

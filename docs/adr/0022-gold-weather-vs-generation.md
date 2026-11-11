@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-11-11)
 
 ## Date
 
@@ -115,6 +115,18 @@ dashboard is not changed here.
   | full coverage (>= 40 stations), 309 | 0.856 | -0.615 | 0.748 |
   | sparse, 365 | 0.530 | -0.556 | 0.665 |
   | all, 674 | 0.583 | -0.581 | 0.694 |
+
+### 2026-11-11: dashboard widget (#98)
+
+The Consequence that the dashboard does not use the new mart no longer holds.
+
+- A5. Dataset `wind_vs_wind_generation` (`dashboards/datasets/wind_vs_wind_generation.sql`) reads
+  `mart_weather_vs_generation` and keeps only days with `has_full_station_coverage`, the 309-day
+  set of A4. Its `date_range` parameter is driven by the existing Date range filter.
+- A6. Widget 8, "Daily wind speed vs wind generation", is a Scatter of `avg_wind_speed_ms`
+  against `avg_wind_generation_mw` on raw values (`dashboards/README.md`). The JSON was
+  re-exported into `dashboards/energy_prices.lvdash.json`, so the drift test
+  (`tests/unit/test_dashboard_datasets.py`, ADR 0017) covers the new dataset.
 
 ## Sources
 

@@ -32,3 +32,8 @@ logs/
 # Databricks bundle
 .databricks/
 dist/
+
+# Local Spark (tests)
+spark-warehouse/
+metastore_db/
+derby.log

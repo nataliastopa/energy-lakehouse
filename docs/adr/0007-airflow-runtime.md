@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-11-11)
+
+Identifiers redacted before publication (2026-11-11).
 
 ## Date
 
@@ -587,6 +589,22 @@ broken tz database fails the build, not a run.
 ## Open questions
 
 None. Decision 3 was the last open point; it is settled by the spike (F33).
+
+## Amendments
+
+### 2026-11-11: "Not verified" items closed by later operation
+
+- B1. A task run by LocalExecutor sees the scheduler's mount and environment: the scheduled
+  `transform` run `scheduled__2026-11-07T15:30:00+00:00` ran its 4 tasks to success as
+  `energy-lakehouse-dev-ingest`, which needs the mounted profile file
+  (inferred from ADR 0013, amendment 2026-11-07, A2).
+- B2. The venv is called through the CLI: every task is a `@task.bash` that runs
+  `/opt/energy-lakehouse/venv/bin/python -m energy_lakehouse.ingestion ...` or
+  `... -m energy_lakehouse.transform ...` (`airflow/dags/ingestion_defaults.py`,
+  `airflow/dags/transform.py`), the form used by the run in B1.
+- B3. The triggerer: `docker-compose.yml` has no triggerer service, no DAG uses a deferrable
+  operator, and the run in B1 completed without one. Whether Airflow 3.3.2 needs it for
+  anything else was not investigated further, because nothing in this project depends on it.
 
 ## Sources
 

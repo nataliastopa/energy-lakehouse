@@ -4,6 +4,8 @@
 
 Accepted
 
+Identifiers redacted before publication (2026-11-11).
+
 ## Date
 
 2026-11-04
@@ -16,10 +18,9 @@ the state must survive a lost laptop and must not be edited by two runs at once.
 
 Environment:
 
-- Per ADR 0003, Azure is used only for the Terraform state backend (and later for deploying the
-  API project). The Azure subscription ("Azure for Students") and its directory belong to the
-  university tenant (<email>). Deployments are allowed only in a fixed list of
-  regions, which includes `polandcentral`.
+- Per ADR 0003, Azure is used only for the Terraform state backend. The Azure subscription
+  ("Azure for Students") and its directory belong to the university tenant. Deployments are
+  allowed only in a fixed list of regions, which includes `polandcentral`.
 - ADR 0003 rejected creating a service principal in the university tenant. Without one, CI has no
   identity that can read the state or call Databricks, so CI cannot run `terraform plan`.
 - The project has one maintainer, who signs in to Azure with `az login`.

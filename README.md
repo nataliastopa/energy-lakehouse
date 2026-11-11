@@ -108,7 +108,8 @@ flowchart LR
   OAuth M2M secrets live outside the repository and expire after 90 days
   ([ADR 0007](docs/adr/0007-airflow-runtime.md),
   [ADR 0011](docs/adr/0011-databricks-job-deployment.md)).
-- **Tests and CI.** 592 pytest tests (96.67% coverage, minimum 80%), including local Spark tests;
+- **Tests and CI.** As of v1.0.1, 752 pytest tests pass with 96.40% coverage (minimum 80%),
+  including local Spark tests;
   DAG tests run in the Airflow image. CI runs `make lint`, `make test` and all pre-commit hooks
   (gitleaks, terraform validate, sqlfluff) with no cloud credentials
   ([ADR 0004](docs/adr/0004-terraform-state-and-ci.md),
@@ -170,6 +171,35 @@ tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills P
 - Next: verify that the IMGW archive hour is UTC once the November 2026 archive is published
   (issue #93); run Airflow outside the laptop so prod can be scheduled daily; prod IMGW
   current-hour data, which the API serves only for the current hour.
+
+## Data sources and terms
+
+The code is under the [MIT License](LICENSE); the data are not.
+
+- **PSE** (Polskie Sieci Elektroenergetyczne S.A.): RCE prices and generation from the reports API
+  (`api.raporty.pse.pl`). PSE allows reuse "zarówno w celach komercyjnych, jak i niekomercyjnych",
+  provided the source and the date of acquisition are given and processed information is marked
+  as processed ([PSE, ponowne wykorzystanie informacji sektora publicznego](https://www.pse.pl/bip/ponowne-wykorzystanie-informacji-publicznej),
+  checked 2026-11-11). Source: information obtained from PSE S.A. through the reports API of
+  www.pse.pl, business dates from 2024-06-14, fetched in November 2026; it has been processed
+  in full or in part.
+- **IMGW-PIB**: synoptic data from the public API and archive. Required attribution
+  ([Regulamin udostępniania danych IMGW-PIB](https://danepubliczne.imgw.pl/regulations), § 5
+  ust. 3), with the addition for processed data (§ 5 ust. 4): "Źródłem pochodzenia danych jest
+  Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu
+  Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone."
+  We treat both the current-hour synop observations and the `terminowe/synop` archive as
+  high-value datasets under Commission Implementing Regulation (EU)
+  [2023/138](https://eur-lex.europa.eu/eli/reg_impl/2023/138/oj), whose meteorological
+  categories include "Observations data measured by weather stations" and "Climate data:
+  validated observations" ([data.europa.eu](https://data.europa.eu/en/hvd-dashboard)); IMGW
+  terms § 5 ust. 1 allow high-value data "w każdym celu" with the attribution above. IMGW does
+  not label its datasets as high-value on danepubliczne.imgw.pl, so this mapping is our inference
+  from the Annex; the reasoning is in
+  [tests/fixtures/README.md](tests/fixtures/README.md#terms-of-use).
+- `tests/fixtures/` holds API responses and archive files saved byte for byte, each with its URL
+  and fetch time ([tests/fixtures/README.md](tests/fixtures/README.md)). They remain PSE and
+  IMGW-PIB data under the terms above.
 
 ## Repository layout
 

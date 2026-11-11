@@ -3,21 +3,11 @@ locals {
   catalog      = "workspace"
   environments = toset(["dev", "prod"])
 
-  # Databricks account of the workspace, from `databricks auth describe -p energy-lakehouse`
-  # (account_id in ~/.databrickscfg); confirmed by reading a rule set under it on 2026-11-06.
-  account_id = "<id>"
-
   layer_comments = {
     raw    = "Raw PSE and IMGW API responses as files in the landing volume. Append-only."
     bronze = "Raw files loaded into Delta tables with explicit schemas."
     silver = "Cleaned, deduplicated and typed data; timestamps in UTC."
     gold   = "dbt star schema (facts and dimensions) and marts for the dashboard."
-  }
-
-  # SCIM id of the dev ingest service principal, created by hand in the ADR 0007 spike and therefore
-  # imported; prod is created by Terraform (docs/adr/0007-airflow-runtime.md, decision 3).
-  ingest_service_principal_ids = {
-    dev = "<id>"
   }
 
   transform_layers = toset(["bronze", "silver", "gold"])
