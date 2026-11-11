@@ -24,7 +24,7 @@ import {
 }
 
 resource "databricks_service_principal" "ingest" {
-  for_each = local.ingest_service_principal_ids
+  for_each = local.environments
 
   display_name = "energy-lakehouse-${each.key}-ingest"
   # The narrowest entitlement that lets the Files API reach a volume (ADR 0007, F33).
@@ -40,7 +40,7 @@ resource "databricks_service_principal" "ingest" {
 # databricks_grant, not databricks_grants: it manages only this principal's privileges, so the
 # workspace users group keeps its USE_CATALOG on the catalog.
 resource "databricks_grant" "ingest_catalog" {
-  for_each = local.ingest_service_principal_ids
+  for_each = local.environments
 
   catalog    = local.catalog
   principal  = databricks_service_principal.ingest[each.key].application_id
@@ -48,7 +48,7 @@ resource "databricks_grant" "ingest_catalog" {
 }
 
 resource "databricks_grant" "ingest_schema" {
-  for_each = local.ingest_service_principal_ids
+  for_each = local.environments
 
   schema     = databricks_schema.layer["${each.key}_raw"].id
   principal  = databricks_service_principal.ingest[each.key].application_id
@@ -56,7 +56,7 @@ resource "databricks_grant" "ingest_schema" {
 }
 
 resource "databricks_grant" "ingest_volume" {
-  for_each = local.ingest_service_principal_ids
+  for_each = local.environments
 
   volume     = databricks_volume.landing[each.key].id
   principal  = databricks_service_principal.ingest[each.key].application_id
@@ -64,7 +64,7 @@ resource "databricks_grant" "ingest_volume" {
 }
 
 resource "databricks_service_principal" "transform" {
-  for_each = local.transform_environments
+  for_each = local.environments
 
   display_name = "energy-lakehouse-${each.key}-transform"
   # workspace-consume was enough for the Files API (ADR 0007, F33), but a job run as this
@@ -88,7 +88,7 @@ resource "databricks_service_principal" "transform" {
 }
 
 resource "databricks_grant" "transform_catalog" {
-  for_each = local.transform_environments
+  for_each = local.environments
 
   catalog    = local.catalog
   principal  = databricks_service_principal.transform[each.key].application_id
@@ -96,7 +96,7 @@ resource "databricks_grant" "transform_catalog" {
 }
 
 resource "databricks_grant" "transform_raw_schema" {
-  for_each = local.transform_environments
+  for_each = local.environments
 
   schema     = databricks_schema.layer["${each.key}_raw"].id
   principal  = databricks_service_principal.transform[each.key].application_id
@@ -105,7 +105,7 @@ resource "databricks_grant" "transform_raw_schema" {
 
 # Read only: raw is append-only and written by the ingest principal alone.
 resource "databricks_grant" "transform_raw_volume" {
-  for_each = local.transform_environments
+  for_each = local.environments
 
   volume     = databricks_volume.landing[each.key].id
   principal  = databricks_service_principal.transform[each.key].application_id
@@ -138,7 +138,7 @@ resource "databricks_grant" "admin_dev_layer_schema" {
 # Authoritative: it replaces the whole rule set of the principal, so every rule found before
 # Terraform managed it is repeated here, or applying would remove it.
 resource "databricks_access_control_rule_set" "transform" {
-  for_each = local.transform_environments
+  for_each = local.environments
 
   name = "accounts/${local.account_id}/servicePrincipals/${databricks_service_principal.transform[each.key].application_id}/ruleSets/default"
 

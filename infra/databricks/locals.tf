@@ -14,20 +14,16 @@ locals {
     gold   = "dbt star schema (facts and dimensions) and marts for the dashboard."
   }
 
-  # SCIM ids of the existing ingest service principals; prod gets its own in a later change
-  # (docs/adr/0007-airflow-runtime.md, decision 3).
+  # SCIM id of the dev ingest service principal, created by hand in the ADR 0007 spike and therefore
+  # imported; prod is created by Terraform (docs/adr/0007-airflow-runtime.md, decision 3).
   ingest_service_principal_ids = {
     dev = "<id>"
   }
 
-  # Run-as identity of the bronze, silver and gold jobs; prod gets its own in a later change
-  # (docs/adr/0011-databricks-job-deployment.md).
-  transform_environments = toset(["dev"])
-
   transform_layers = toset(["bronze", "silver", "gold"])
 
   transform_layer_schemas = {
-    for pair in setproduct(local.transform_environments, local.transform_layers) :
+    for pair in setproduct(local.environments, local.transform_layers) :
     "${pair[0]}_${pair[1]}" => pair[0]
   }
 

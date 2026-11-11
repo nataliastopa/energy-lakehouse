@@ -362,6 +362,8 @@ exception needs an ADR with its reasoning before the code is written.
   deployed with the same `bundle deploy` ([ADR 0015](adr/0015-dbt-on-databricks.md)).
 - Dashboard: built in the AI/BI editor, exported with `bundle generate dashboard --bind` and
   deployed with the same `bundle deploy` ([ADR 0017](adr/0017-dashboard-in-bundle.md)).
+- Release: a clean `main` commit tagged `vX.Y.Z`, deployed to dev and checked there first, then to
+  prod from the same commit; prod runs are started by hand ([ADR 0023](adr/0023-prod-release.md)).
 
 ### Dependencies
 
