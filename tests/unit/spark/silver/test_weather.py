@@ -280,6 +280,15 @@ def test_archive_wins_over_current(any_session_tz: SparkSession) -> None:
     assert (bialystok["source"], str(bialystok["temperature_c"])) == ("archive", "-3.4")
 
 
+def test_no_current_rows_gives_the_archive_rows(any_session_tz: SparkSession) -> None:
+    # Prod has no current-hour ingest (ADR 0023, amendment 2026-11-11, #105).
+    archive = _dump(_yearly_lines(3))
+
+    rows = _build(any_session_tz, [], [_archive(archive)])
+
+    assertDataFrameEqual(rows, _expected_archive(any_session_tz, archive))
+
+
 def test_newest_archive_version_wins_whatever_the_layout(spark: SparkSession) -> None:
     (row,) = _yearly_lines(1)
     # The monthly file of the same month, replaced before the station-year file appeared.

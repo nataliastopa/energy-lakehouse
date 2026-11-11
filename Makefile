@@ -1,6 +1,6 @@
 .PHONY: lint test tf-init tf-plan tf-apply airflow-build airflow-up airflow-down airflow-profile airflow-test \
 	airflow-backfill-pse airflow-backfill-pse-dry-run check-backfill-range airflow-ingest-pse \
-	check-run-time dbt-parse
+	check-run-time dbt-parse check-prod-profile prod-ingest prod-transform prod-run
 
 TF := terraform -chdir=infra/databricks
 
@@ -91,5 +91,44 @@ airflow-ingest-pse: check-run-time
 	$(INGESTION_CLI) scheduled his-wlk-cal "$(RUN_TIME)"
 
 # Creates a service principal secret; needs az login. Refuses to overwrite an existing profile file.
+# PROFILE_ENV=prod writes the profile prod-run uses (ADR 0023, amendment 2026-11-11); not ENV, which
+# a shell may already set.
+PROFILE_ENV ?= dev
+
 airflow-profile:
-	airflow/create_databricks_profile.sh
+	airflow/create_databricks_profile.sh "$(PROFILE_ENV)"
+
+# First and later prod runs, by hand on the host (ADR 0023, decision 4 and amendment 2026-11-11).
+# The prod variables are set per command, so the shell and the dev Airflow stack never see them.
+# Each target stops at the first failure. Ingest and transform are separate so that a first load
+# of several run times transforms once.
+PROD_PROFILE_FILE := $(HOME)/.config/energy-lakehouse/prod.databrickscfg
+PROD_ENV = ENERGY_LAKEHOUSE_ENVIRONMENT=prod \
+	ENERGY_LAKEHOUSE_DATABRICKS_PROFILE=energy-lakehouse-prod-ingest \
+	DATABRICKS_CONFIG_FILE="$(PROD_PROFILE_FILE)"
+PROD_INGESTION = $(PROD_ENV) uv run python -m energy_lakehouse.ingestion
+PROD_TRANSFORM = $(PROD_ENV) uv run python -m energy_lakehouse.transform
+
+check-prod-profile:
+	@test -f "$(PROD_PROFILE_FILE)" || { \
+		echo "$(PROD_PROFILE_FILE) is missing: run make airflow-profile PROFILE_ENV=prod" >&2; \
+		exit 1; }
+
+prod-ingest: check-run-time check-prod-profile
+	$(PROD_INGESTION) scheduled rce-pln "$(RUN_TIME)"
+	$(PROD_INGESTION) scheduled his-wlk-cal "$(RUN_TIME)"
+	$(PROD_INGESTION) scheduled imgw-archive "$(RUN_TIME)"
+
+prod-transform: check-run-time check-prod-profile
+	$(PROD_TRANSFORM) scheduled pse rce-pln "$(RUN_TIME)"
+	$(PROD_TRANSFORM) scheduled pse rce-pln "$(RUN_TIME)" --layer silver
+	$(PROD_TRANSFORM) scheduled pse his-wlk-cal "$(RUN_TIME)"
+	$(PROD_TRANSFORM) scheduled pse his-wlk-cal "$(RUN_TIME)" --layer silver
+	$(PROD_TRANSFORM) scheduled imgw synop_archive "$(RUN_TIME)"
+	$(PROD_TRANSFORM) scheduled imgw synop "$(RUN_TIME)" --layer silver
+	$(PROD_TRANSFORM) scheduled pse rce-pln "$(RUN_TIME)" --layer gold
+
+# Sub-makes, not prerequisites: transform must never start after a failed ingest, also under -j.
+prod-run:
+	$(MAKE) prod-ingest RUN_TIME="$(RUN_TIME)"
+	$(MAKE) prod-transform RUN_TIME="$(RUN_TIME)"

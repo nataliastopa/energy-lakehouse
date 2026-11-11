@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Creates an OAuth secret for the dev ingest service principal and writes the Databricks profile
-# file that docker-compose.yml mounts into airflow-scheduler (docs/adr/0007-airflow-runtime.md,
-# decisions 3 and 4). The secret goes from the CLI response straight into the file and is never
-# printed; never add --debug to the CLI calls below, it logs response bodies.
+# Creates an OAuth secret for the ingest service principal of one environment and writes its
+# Databricks profile file. dev: the file docker-compose.yml mounts into airflow-scheduler
+# (docs/adr/0007-airflow-runtime.md, decisions 3 and 4). prod: the file `make prod-run` uses on
+# the host (docs/adr/0023-prod-release.md, amendment 2026-11-11). The secret goes from the CLI
+# response straight into the file and is never printed; never add --debug to the CLI calls below,
+# it logs response bodies.
+#
+# Usage: create_databricks_profile.sh dev|prod
 #
 # Renewal: delete the old secret with `databricks service-principal-secrets-proxy delete`, remove
 # the file, and run this script again. It refuses to overwrite an existing file.
@@ -10,11 +14,8 @@
 # Needs `az login` (Terraform state is in Azure) and the admin profile in ~/.databrickscfg.
 set -euo pipefail
 
-readonly ENVIRONMENT="dev"
 readonly ADMIN_PROFILE="energy-lakehouse"
-readonly PROFILE_NAME="energy-lakehouse-dev-ingest"
 readonly PROFILE_DIR="${HOME}/.config/energy-lakehouse"
-readonly PROFILE_FILE="${PROFILE_DIR}/airflow.databrickscfg"
 # 90 days. Databricks allows up to 730 and deletes a secret unused for 90 (ADR 0007, F13); the file
 # is plaintext on a laptop, so a stolen copy should stop working soon. Same format as the spike (F27).
 readonly SECRET_LIFETIME="7776000s"
@@ -58,6 +59,14 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+
+case "${1:-}" in
+  dev) readonly PROFILE_FILE="${PROFILE_DIR}/airflow.databrickscfg" ;;
+  prod) readonly PROFILE_FILE="${PROFILE_DIR}/prod.databrickscfg" ;;
+  *) die "usage: $0 dev|prod" ;;
+esac
+readonly ENVIRONMENT="$1"
+readonly PROFILE_NAME="energy-lakehouse-${ENVIRONMENT}-ingest"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 

@@ -13,6 +13,7 @@ from pyspark.sql import types as T
 from energy_lakehouse.raw_layout import CATALOG, Environment
 from energy_lakehouse.spark.jobs.bronze_job import ENVIRONMENTS, TABLES
 from energy_lakehouse.spark.schemas import (
+    BRONZE_SCHEMA,
     ENERGY_PRICE_KEY,
     ENERGY_PRICE_QUARANTINE_KEY,
     ENERGY_PRICE_QUARANTINE_SCHEMA,
@@ -209,11 +210,20 @@ def merge_quarantine(rows: DataFrame, table: str, key: Sequence[str]) -> None:
     )
 
 
+def read_current_synop(spark: SparkSession, table: str) -> DataFrame:
+    # Prod has no current-hour ingest, and bronze creates the table only when it loads a run
+    # (ADR 0023, amendment 2026-11-11), so the archive alone must still reach silver.
+    if spark.catalog.tableExists(table):
+        return spark.table(table)
+    logger.warning("%s does not exist; loading weather from the archive only", table)
+    return spark.createDataFrame([], BRONZE_SCHEMA)
+
+
 def run_weather(spark: SparkSession, args: SilverJobArgs) -> None:
     tables = build_weather_table_names(args)
     spark.sql(build_create_table_sql(tables.silver, WEATHER_HOURLY_SCHEMA))
     rows = build_weather_hourly(
-        select_synop_hours(spark.table(tables.current), args.from_date, args.to_date),
+        select_synop_hours(read_current_synop(spark, tables.current), args.from_date, args.to_date),
         select_archive_files(spark.table(tables.archive), args.from_date, args.to_date),
         args.from_date,
         args.to_date,

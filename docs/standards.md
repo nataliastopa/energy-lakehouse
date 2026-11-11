@@ -409,8 +409,14 @@ exception needs an ADR with its reasoning before the code is written.
   secret and writes it to `~/.config/energy-lakehouse/airflow.databrickscfg` (file mode 600,
   directory mode 700, excluded from Time Machine), without printing it. Only `airflow-scheduler`
   mounts the file, read-only; no `DATABRICKS_*` credential variable is set in any container.
+- Manual prod runs authenticate as `energy-lakehouse-prod-ingest`.
+  `make airflow-profile PROFILE_ENV=prod` writes its secret, the same way, to
+  `~/.config/energy-lakehouse/prod.databrickscfg`, which no container mounts; the `prod-*` make
+  targets point `DATABRICKS_CONFIG_FILE` at it for their own commands only
+  ([ADR 0023](adr/0023-prod-release.md), amendment 2026-11-11).
 - Service principal secrets live 90 days. To renew, delete the old secret, remove the file and run
-  `make airflow-profile` again; the script never overwrites an existing file.
+  `make airflow-profile` (with `PROFILE_ENV=prod` for prod) again; the script never overwrites an
+  existing file.
 - Airflow's own secrets (Fernet key, JWT secret, UI and Postgres passwords) live in the gitignored
   `.env`, which Compose uses only for interpolation; none has a default in `docker-compose.yml`.
 - The ntfy topic for failure alerts (`ENERGY_LAKEHOUSE_NTFY_TOPIC`, `airflow-scheduler` only) is
@@ -497,7 +503,8 @@ Runs on every commit after `uv run pre-commit install`, and on all files in CI.
   locally after `az login`. `tf-init` refuses to change the lock file.
 - `make airflow-build`, `make airflow-up`, `make airflow-down`: build, start and stop the local
   Airflow; `airflow-down` keeps the metadata database volume. `make airflow-profile` writes the
-  Databricks profile file for the scheduler. `make airflow-test` runs the DAG tests with unittest
+  Databricks profile file for the scheduler; `PROFILE_ENV=prod` writes the prod profile file for
+  the `prod-*` targets instead. `make airflow-test` runs the DAG tests with unittest
   in the `airflow-dag-processor` image, which mounts no Databricks credentials; host pytest and CI
   do not collect them.
 - `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD`: an Airflow backfill of `ingest_pse`
@@ -509,6 +516,12 @@ Runs on every commit after `uv run pre-commit install`, and on all files in CI.
   `scheduled his-wlk-cal` of the package CLI in the running scheduler, for a run time before the
   `ingest_pse` `start_date`; stops at the first failure
   ([ADR 0009 amendment](adr/0009-pse-backfill.md#amendments)).
+- `make prod-ingest RUN_TIME=2026-11-11T15:00:00Z`: the scheduled PSE and IMGW archive ingestion
+  for prod, on the host with the project venv. `make prod-transform RUN_TIME=...`: bronze, silver
+  and gold for prod, in the order of the `transform` DAG without the current-hour IMGW steps.
+  `make prod-run RUN_TIME=...`: `prod-ingest`, then `prod-transform`. Each needs `RUN_TIME` and the
+  prod profile file and stops at the first failure ([ADR 0023](adr/0023-prod-release.md),
+  amendment 2026-11-11).
 
 ### [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 

@@ -129,3 +129,50 @@ the Free Edition quota with dev (F4).
   prod transform principal, no dashboard. `bundle generate dashboard --resource energy_prices
   --force -t dev` still finds the dashboard under the dev target, and the re-exported JSON has no
   diff. No prod deploy has run yet.
+
+### 2026-11-11: first prod run (#105)
+
+- B1. Prod profile: `make airflow-profile PROFILE_ENV=prod` runs
+  `airflow/create_databricks_profile.sh prod`, which creates a 90-day secret for
+  `energy-lakehouse-prod-ingest` (Terraform output `ingest_service_principal_application_ids["prod"]`)
+  and writes profile `energy-lakehouse-prod-ingest` to
+  `~/.config/energy-lakehouse/prod.databrickscfg`, mode 600, in the same mode-700 directory
+  excluded from Time Machine as the dev file. It never overwrites an existing file and never
+  prints the secret. `PROFILE_ENV` defaults to `dev`, which keeps the previous behaviour; it is
+  not named `ENV` because a shell may already export that. The dev file and its mount in
+  `docker-compose.yml` are unchanged, and no container mounts the prod file.
+- B2. Prod runs: three make targets, each with `RUN_TIME=YYYY-MM-DDTHH:MM:SSZ`, run on the host
+  with the project venv (`uv run python -m ...`), with `ENERGY_LAKEHOUSE_ENVIRONMENT=prod`,
+  `ENERGY_LAKEHOUSE_DATABRICKS_PROFILE=energy-lakehouse-prod-ingest` and
+  `DATABRICKS_CONFIG_FILE` set to the prod file for those commands only. Each fails before any
+  call when `RUN_TIME` is empty or the prod file is missing, and stops at the first failure.
+  - `make prod-ingest`: ingestion `scheduled rce-pln`, `scheduled his-wlk-cal`,
+    `scheduled imgw-archive`.
+  - `make prod-transform`: transform `scheduled pse rce-pln` (bronze, then `--layer silver`);
+    `scheduled pse his-wlk-cal` (bronze, then `--layer silver`); `scheduled imgw synop_archive`
+    (bronze), `scheduled imgw synop --layer silver`; `scheduled pse rce-pln --layer gold`.
+  - `make prod-run`: `prod-ingest`, then `prod-transform`, for later single-day runs.
+
+  `RUN_TIME` is a `data_interval_end`, as in the DAGs, so one run time covers the same business
+  dates and ranges as the dev schedule (ADR 0013). `settings.py` and both CLIs need no change:
+  they read only these variables, and the SDK reads `DATABRICKS_CONFIG_FILE` itself (ADR 0007).
+- B3. Limitation: prod gets no IMGW current-hour data. The API serves only the newest hour
+  (ADR 0005), so a manual run would store one hour at most; no `imgw` ingest and no bronze
+  `imgw synop` run on prod. Prod weather comes from the monthly archive files only, so the current
+  month has no weather rows until its archive file is published, around the 5th working day of
+  the next month (ADR 0007, decision 5).
+- B4. Because bronze creates a table only when it loads a run, `prod_bronze.imgw_synop` does not
+  exist. Silver `synop` treats a missing current-hour table as empty and logs a warning with the
+  table name (`read_current_synop` in `spark/jobs/silver_job.py`), so `weather_hourly` is loaded
+  from the archive alone. On dev the table exists and nothing changes.
+- B5. First load: one ingest run time stores one business date per PSE report (`rce-pln` for
+  `W + 1`, `his-wlk-cal` for `W - 1`, ADR 0007, decision 5). The 7-day window of decision 5 is
+  `make prod-ingest` for 7 consecutive `RUN_TIME`s, oldest first, then one `make prod-transform`
+  with the latest `RUN_TIME`. Its PSE ranges cover 8 business dates (ADR 0012, lookback) and its
+  silver weather range starts on the first day of the previous month (ADR 0013, E3), so one
+  transform covers every ingested day and the quota is spent once (F4).
+- B6. Order: prod jobs run the wheel deployed from a release tag (decision 2), so the silver fix
+  in B4 reaches prod only with a new release. Order: merge this change, tag `v1.0.1` on `main`,
+  deploy the tag to dev and run the dev checks, then `databricks bundle deploy -t prod` from the
+  same tag (decision 3); only then `make airflow-profile PROFILE_ENV=prod` and the first load
+  (B5). Results are added after the first load.

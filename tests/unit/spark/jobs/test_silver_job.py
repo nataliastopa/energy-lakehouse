@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -15,6 +16,7 @@ from energy_lakehouse.spark.jobs.silver_job import (
     build_weather_table_names,
     parse_args,
     read_bronze_pages,
+    read_current_synop,
 )
 from energy_lakehouse.spark.schemas import (
     BRONZE_SCHEMA,
@@ -178,3 +180,25 @@ def test_read_bronze_pages_keeps_both_ends_of_the_range(
 
     expected = spark.createDataFrame([("2026-11-01",), ("2026-11-05",)], "body string")
     assertDataFrameEqual(pages.select("body"), expected)
+
+
+def test_read_current_synop_without_the_table_is_empty_and_warns(
+    spark: SparkSession, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Prod has no current-hour ingest, so bronze never creates the table (ADR 0023, #105).
+    with caplog.at_level(logging.WARNING):
+        rows = read_current_synop(spark, "missing_imgw_synop")
+
+    assert rows.schema == BRONZE_SCHEMA
+    assert rows.count() == 0
+    assert "missing_imgw_synop" in caplog.text
+
+
+def test_read_current_synop_reads_an_existing_table(
+    spark: SparkSession, bronze_view: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        rows = read_current_synop(spark, bronze_view)
+
+    assert rows.count() == 4
+    assert caplog.text == ""
