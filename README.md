@@ -146,6 +146,7 @@ make airflow-up                       # local Airflow; the transform DAG starts 
 tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills PSE history
 ([ADR 0009](docs/adr/0009-pse-backfill.md)). Dashboard changes follow
 [dashboards/README.md](dashboards/README.md).
+`make airflow-ingest-pse RUN_TIME=2026-11-08T15:00:00Z` ingests one PSE run time before the DAG `start_date`, which a backfill skips.
 
 ## Known limitations and next steps
 

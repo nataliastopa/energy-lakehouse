@@ -1,5 +1,6 @@
 .PHONY: lint test tf-init tf-plan tf-apply airflow-build airflow-up airflow-down airflow-profile airflow-test \
-	airflow-backfill-pse airflow-backfill-pse-dry-run check-backfill-range dbt-parse
+	airflow-backfill-pse airflow-backfill-pse-dry-run check-backfill-range airflow-ingest-pse \
+	check-run-time dbt-parse
 
 TF := terraform -chdir=infra/databricks
 
@@ -59,6 +60,8 @@ airflow-down:
 
 # PSE backfill (ADR 0009). The CLI reads a bare date as 00:00 UTC, so TO is the day after the last
 # run date. Reruns failed runs and skips successful ones, so the same command resumes a backfill.
+# Only for dates on or after the DAG start_date; earlier dates use airflow-ingest-pse (ADR 0009
+# amendment 2026-11-09).
 PSE_BACKFILL = docker compose exec -T airflow-scheduler airflow backfill create --dag-id ingest_pse \
 	--from-date "$(FROM)" --to-date "$(TO)" --max-active-runs 1 --reprocess-behavior failed
 
@@ -72,6 +75,20 @@ airflow-backfill-pse: check-backfill-range
 
 airflow-backfill-pse-dry-run: check-backfill-range
 	$(PSE_BACKFILL) --dry-run
+
+# PSE ingestion for dates before the DAG start_date, which a backfill does not run (ADR 0009
+# amendment 2026-11-09). The same package CLI and interpreter as the ingest_pse tasks.
+INGESTION_CLI = docker compose exec -T airflow-scheduler \
+	/opt/energy-lakehouse/venv/bin/python -m energy_lakehouse.ingestion
+
+check-run-time:
+	@test -n "$(RUN_TIME)" || { \
+		echo "RUN_TIME is required: make $(MAKECMDGOALS) RUN_TIME=2026-11-08T15:00:00Z" >&2; \
+		exit 1; }
+
+airflow-ingest-pse: check-run-time
+	$(INGESTION_CLI) scheduled rce-pln "$(RUN_TIME)"
+	$(INGESTION_CLI) scheduled his-wlk-cal "$(RUN_TIME)"
 
 # Creates a service principal secret; needs az login. Refuses to overwrite an existing profile file.
 airflow-profile:

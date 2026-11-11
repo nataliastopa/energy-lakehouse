@@ -494,6 +494,11 @@ Runs on every commit after `uv run pre-commit install`, and on all files in CI.
   in the running scheduler, one run at a time, rerunning failed runs; `TO` is the day after the
   last run date ([ADR 0009](adr/0009-pse-backfill.md)). `make airflow-backfill-pse-dry-run` with
   the same arguments only lists the runs.
+  Both only for dates on or after the `ingest_pse` `start_date`.
+- `make airflow-ingest-pse RUN_TIME=2026-11-08T15:00:00Z`: `scheduled rce-pln` and then
+  `scheduled his-wlk-cal` of the package CLI in the running scheduler, for a run time before the
+  `ingest_pse` `start_date`; stops at the first failure
+  ([ADR 0009 amendment](adr/0009-pse-backfill.md#amendments)).
 
 ### [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 

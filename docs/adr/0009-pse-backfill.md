@@ -93,3 +93,23 @@ Airflow 3.3.2, read from the image source and `airflow backfill create --help`:
   step takes at least as long as the retry delays.
 - The facts rest on samples from five business dates per report; a date in between that breaks
   the contract fails its run, which the resume procedure covers once PSE or the contract changes.
+
+## Amendments
+
+### 2026-11-09: tail step and dates before `start_date` (#66)
+
+- A1. `airflow backfill create --dag-id ingest_pse` for 2026-11-06 to 2026-11-09, the tail step,
+  whose dates are all before the DAG `start_date` 2026-11-09. With `--reprocess-behavior failed`:
+  0 runs to attempt, because the scheduled runs for 2026-11-07 and 2026-11-08 had already
+  "succeeded" in milliseconds without task instances, and F8 skips successful runs.
+- A2. With `--reprocess-behavior completed`: 3 runs created, none with task instances, and the
+  scheduler marked the backfill complete at once. F5 holds for creating runs, but runs before
+  `start_date` get no tasks, so nothing was fetched.
+- A3. Workaround used: the package CLI `scheduled <report> <run_time>` in the `airflow-scheduler`
+  container, for run times 2026-11-06T15:00:00Z, 2026-11-07T15:00:00Z and 2026-11-08T15:00:00Z.
+  It stored `rce-pln` 2026-11-07 to 2026-11-09 and `his-wlk-cal` 2026-11-05 to 2026-11-07, the
+  tail step of the Decision table.
+- A4. Rule: `airflow backfill create` only for dates on or after `start_date`. Earlier dates go
+  through `make airflow-ingest-pse RUN_TIME=...`, one run time at a time, which runs the same
+  command as the `ingest_pse` tasks with the same interpreter. This supersedes the "not a CLI
+  loop" point of the Decision for those dates only: such runs leave no Airflow run history.
