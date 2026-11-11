@@ -363,6 +363,54 @@
         "select * from final"
       ],
       "schema": "dev_gold"
+    },
+    {
+      "catalog": "workspace",
+      "displayName": "wind_vs_wind_generation",
+      "name": "89e43c15",
+      "parameters": [
+        {
+          "complexType": "RANGE",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "max": {
+                "value": "2026-10-31T23:59:59.999"
+              },
+              "min": {
+                "value": "2026-10-01T00:00:00.000"
+              }
+            }
+          },
+          "displayName": "date_range",
+          "keyword": "date_range"
+        }
+      ],
+      "queryLines": [
+        "with weather_vs_generation as (\n",
+        "    select * from mart_weather_vs_generation\n",
+        "),\n",
+        "\n",
+        "-- Days averaged over fewer stations are left out (ADR 0022).\n",
+        "-- The \"or ... is null\" branch lets the filter's All selection return every row.\n",
+        "final as (\n",
+        "    select\n",
+        "        business_date,\n",
+        "        avg_wind_speed_ms,\n",
+        "        avg_wind_generation_mw\n",
+        "    from weather_vs_generation\n",
+        "    where\n",
+        "        has_full_station_coverage\n",
+        "        and (\n",
+        "            business_date between :date_range.min and :date_range.max\n",
+        "            or :date_range is null\n",
+        "        )\n",
+        ")\n",
+        "\n",
+        "select * from final"
+      ],
+      "schema": "dev_gold"
     }
   ],
   "pages": [
@@ -380,7 +428,7 @@
             "name": "date-range",
             "queries": [
               {
-                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e07146fa5b361b3eeab404d_date_range",
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df91860be7857ffd96d2b88_date_range",
                 "query": {
                   "datasetName": "51f8297c",
                   "disaggregated": false,
@@ -393,7 +441,7 @@
                 }
               },
               {
-                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e07147094f8ce194d5e5148_date_range",
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df9186195a7f50e9c0a3a57_date_range",
                 "query": {
                   "datasetName": "c4f630e3",
                   "disaggregated": false,
@@ -406,7 +454,7 @@
                 }
               },
               {
-                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e0714709bb89dcb248083b5_date_range",
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df91862bfe5d7af55c70f7f_date_range",
                 "query": {
                   "datasetName": "dd91d524",
                   "disaggregated": false,
@@ -419,7 +467,7 @@
                 }
               },
               {
-                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e071470b59e288839b17484_date_range",
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df918638034e0b3dd10a6d1_date_range",
                 "query": {
                   "datasetName": "dbdf75cd",
                   "disaggregated": false,
@@ -432,7 +480,7 @@
                 }
               },
               {
-                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce6f5a414b0831331750af8eb16_date_range",
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df91865b53bffbc3c5a8ccd_date_range",
                 "query": {
                   "datasetName": "44a0f925",
                   "disaggregated": false,
@@ -445,9 +493,22 @@
                 }
               },
               {
-                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce736461d129b544362d2b21f60_date_range",
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df91866948270c37d262c9a_date_range",
                 "query": {
                   "datasetName": "715f0a73",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "keyword": "date_range",
+                      "name": "date_range"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dded6de81856a5c663043f176242_date_range",
+                "query": {
+                  "datasetName": "89e43c15",
                   "disaggregated": false,
                   "parameters": [
                     {
@@ -463,27 +524,31 @@
                 "fields": [
                   {
                     "parameterName": "date_range",
-                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e07146fa5b361b3eeab404d_date_range"
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df91860be7857ffd96d2b88_date_range"
                   },
                   {
                     "parameterName": "date_range",
-                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e07147094f8ce194d5e5148_date_range"
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df9186195a7f50e9c0a3a57_date_range"
                   },
                   {
                     "parameterName": "date_range",
-                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e0714709bb89dcb248083b5_date_range"
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df91862bfe5d7af55c70f7f_date_range"
                   },
                   {
                     "parameterName": "date_range",
-                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dc743e071470b59e288839b17484_date_range"
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df918638034e0b3dd10a6d1_date_range"
                   },
                   {
                     "parameterName": "date_range",
-                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce6f5a414b0831331750af8eb16_date_range"
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df91865b53bffbc3c5a8ccd_date_range"
                   },
                   {
                     "parameterName": "date_range",
-                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce736461d129b544362d2b21f60_date_range"
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dce87df91866948270c37d262c9a_date_range"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "parameter_dashboards/01f1dc743e071367b491cde1cec19d6d/datasets/01f1dded6de81856a5c663043f176242_date_range"
                   }
                 ]
               },
@@ -1116,6 +1181,64 @@
               },
               "version": 2,
               "widgetType": "combo"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 12,
+            "x": 0,
+            "y": 33
+          },
+          "widget": {
+            "name": "daily-wind-speed-vs-wind-generation",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "89e43c15",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "expression": "`avg_wind_speed_ms`",
+                      "name": "avg_wind_speed_ms"
+                    },
+                    {
+                      "expression": "`avg_wind_generation_mw`",
+                      "name": "avg_wind_generation_mw"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "avg_wind_speed_ms",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg_wind_generation_mw",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Daily wind speed vs wind generation"
+                }
+              },
+              "version": 3,
+              "widgetType": "scatter"
             }
           }
         }

@@ -81,6 +81,20 @@ Connect `date_range` of both datasets to the existing Date range filter.
 The Combo chart allows the second axis: PV and wind as stacked bars on the left axis, the price as
 a line on the right axis, X `local_hour` as categorical (ADR 0017, A14).
 
+## Wind vs wind generation
+
+One more dataset, added as in section 1, with the `date_range` parameter defined as there:
+
+| Dataset | Reads | One row per |
+| --- | --- | --- |
+| `wind_vs_wind_generation` | `mart_weather_vs_generation`, days with full station coverage only | business date |
+
+Connect `date_range` of the dataset to the existing Date range filter.
+
+| # | Title | Type | Dataset | Fields |
+| --- | --- | --- | --- | --- |
+| 8 | Daily wind speed vs wind generation | Scatter | `wind_vs_wind_generation` | X: `avg_wind_speed_ms`; Y: `avg_wind_generation_mw` (raw values) |
+
 ## 4. Export into the bundle
 
 From the repository root, with the dashboard's ID from its URL:
