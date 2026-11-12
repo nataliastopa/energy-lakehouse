@@ -6,16 +6,28 @@ that with an end-to-end batch lakehouse on real public data: daily PSE market pr
 weather data are ingested by Airflow, stored unchanged in Databricks, refined with PySpark and dbt,
 and shown on a Databricks dashboard.
 
+At a glance:
+
+- Data sources: PSE prices and generation; IMGW weather, current hour and archive.
+- Pipeline: Airflow -> Unity Catalog raw -> PySpark bronze/silver -> dbt gold -> AI/BI dashboard.
+- Dev and prod with separate service principals; prod released from tags `v1.0.0` and `v1.0.1`.
+- Quality: 752 tests, CI on every pull request and push to main, 23 ADRs.
+- Result: shifting a dishwasher, washing machine or dryer to the cheapest window saved on average
+  about 0.23-0.45 PLN per cycle over about 2.4 years of data.
+
 ## Result
 
-Average saving per cycle over 880 business dates of dev data (2024-06-14 to 2026-11-10), from
-`mart_shift_savings` ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md), amendment A3):
+Average saving per cycle over 880 business dates (about 2.4 years, 2024-06-14 to 2026-11-10) of
+dev data, from `mart_shift_savings`
+([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md), amendment A3):
 
 | Appliance | Average saving per cycle | Min | Max |
 | --- | --- | --- | --- |
-| Tumble dryer | 0.4486 PLN | 0.0162 PLN | 1.6426 PLN |
-| Dishwasher | 0.4133 PLN | 0.0100 PLN | 1.7474 PLN |
-| Washing machine | 0.2303 PLN | 0.0167 PLN | 0.7782 PLN |
+| Tumble dryer | 0.45 PLN | 0.02 PLN | 1.64 PLN |
+| Dishwasher | 0.41 PLN | 0.01 PLN | 1.75 PLN |
+| Washing machine | 0.23 PLN | 0.02 PLN | 0.78 PLN |
+
+Values are rounded to 2 decimals; the exact values are in ADR 0016, amendment A3.
 
 Assumptions: the RCE price (plus excise and VAT) stands in for a dynamic tariff, the default start
 times (dishwasher 19:00, washing machine 17:00, tumble dryer 18:00) are synthetic, and each appliance draws constant power over its cycle
@@ -30,7 +42,7 @@ IMGW weather explains wind generation: daily mean wind speed across IMGW synopti
 correlates 0.856 with daily mean wind generation over 309 days with full station coverage, from
 `mart_weather_vs_generation` ([ADR 0022](docs/adr/0022-gold-weather-vs-generation.md), amendment A4).
 
-![Dashboard: savings per appliance, daily price, price by hour, cheapest start hours](docs/images/dashboard.png)
+![Dashboard: average saving per cycle by appliance, estimated yearly saving table, daily gross price, average price by local hour, cheapest window start hour by appliance, daily price vs renewable share, average PV, wind and price by local hour, wind speed vs wind generation](docs/images/dashboard.png)
 
 ## Architecture
 
@@ -64,8 +76,8 @@ flowchart LR
 
 - Airflow fetches and validates, then uploads raw files with the Databricks SDK. Databricks never
   calls external APIs and never reads Azure storage ([ADR 0003](docs/adr/0003-storage.md)).
-- The `transform` DAG runs bronze, silver and gold jobs in sequence as the ingest service
-  principal; the jobs themselves run as a separate transform service principal
+- Airflow triggers the bronze, silver and gold jobs in sequence with the ingest principal's
+  run-only permission (`CAN_MANAGE_RUN`); the jobs themselves run as the transform principal
   ([ADR 0013](docs/adr/0013-transform-trigger.md)).
 - Azure holds only the Terraform state ([ADR 0004](docs/adr/0004-terraform-state-and-ci.md)).
 
@@ -108,6 +120,13 @@ flowchart LR
   OAuth M2M secrets live outside the repository and expire after 90 days
   ([ADR 0007](docs/adr/0007-airflow-runtime.md),
   [ADR 0011](docs/adr/0011-databricks-job-deployment.md)).
+- **Dev and prod.** Separate service principals and grants from the same Terraform; the bundle
+  prod target runs in production mode and is deployed from annotated release tags. Prod is
+  verified by job run results and dbt tests, because the admin has no `SELECT` on prod
+  ([ADR 0011](docs/adr/0011-databricks-job-deployment.md),
+  [ADR 0023](docs/adr/0023-prod-release.md)).
+- **Monitoring.** Failed Databricks jobs send an email; failed Airflow tasks send an ntfy push
+  ([ADR 0020](docs/adr/0020-alerts.md)).
 - **Tests and CI.** As of v1.0.1, 752 pytest tests pass with 96.40% coverage (minimum 80%),
   including local Spark tests;
   DAG tests run in the Airflow image. CI runs `make lint`, `make test` and all pre-commit hooks
@@ -140,12 +159,16 @@ Deploy to dev, in this order:
 ```sh
 az login
 infra/bootstrap.sh                    # Terraform state storage in Azure; safe to re-run
+cp infra/databricks/terraform.tfvars.example infra/databricks/terraform.tfvars   # then set databricks_account_id
 make tf-init && make tf-plan && make tf-apply   # schemas, volumes, service principals, grants
 make airflow-profile                  # ingest principal secret into a profile file outside the repo
-databricks bundle deploy -t dev       # wheel, bronze/silver/gold jobs, dashboard
+databricks bundle deploy -t dev -p energy-lakehouse   # wheel, bronze/silver/gold jobs, dashboard
 cp .env.example .env                  # then fill in the Airflow secrets
 make airflow-up                       # local Airflow; the transform DAG starts paused
 ```
+
+The value for `databricks_account_id` is `account_id` in the output of
+`databricks auth describe -p energy-lakehouse`.
 
 `make airflow-build` rebuilds the image after a change in `src/`, `make airflow-test` runs the DAG
 tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills PSE history
@@ -166,8 +189,10 @@ tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills P
 - Dev runs daily from Airflow. Prod is deployed from release tags (`v1.0.0`, `v1.0.1`) and was
   loaded once with a 7-day window through `make prod-ingest` and `make prod-transform`
   ([ADR 0023](docs/adr/0023-prod-release.md)).
-- Failed runs alert by email (Databricks jobs) and, if `ENERGY_LAKEHOUSE_NTFY_TOPIC` is set in
-  `.env`, by ntfy (Airflow tasks); dev only, unverified end to end ([ADR 0020](docs/adr/0020-alerts.md)).
+- Failed Databricks jobs send an email on dev and prod; no failure has triggered it yet, so its
+  delivery is not verified. Failed Airflow tasks (dev only, because Airflow runs dev) send an ntfy
+  push if `ENERGY_LAKEHOUSE_NTFY_TOPIC` is set in `.env`; delivery was verified with a test message
+  ([ADR 0020](docs/adr/0020-alerts.md), F10).
 - Next: verify that the IMGW archive hour is UTC once the November 2026 archive is published
   (issue #93); run Airflow outside the laptop so prod can be scheduled daily; prod IMGW
   current-hour data, which the API serves only for the current hour.
