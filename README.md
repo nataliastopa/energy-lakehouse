@@ -1,5 +1,7 @@
 # energy-lakehouse
 
+[![CI](https://github.com/nataliastopa/energy-lakehouse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nataliastopa/energy-lakehouse/actions/workflows/ci.yml)
+
 When is electricity cheapest in Poland, and how much does a household save by running its
 dishwasher, washing machine and tumble dryer then instead of in the evening? This project answers
 that with an end-to-end batch lakehouse on real public data: daily PSE market prices and IMGW

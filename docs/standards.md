@@ -41,6 +41,7 @@ energy-lakehouse/
 │   │   │                             # 16:30 Europe/Warsaw, paused at creation
 │   │   └── snapshot_reference.py     # (planned)
 │   └── tests/                        # DAG tests (unittest) run by make airflow-test inside the image
+│       └── test_dags.py              # DAGs load, tasks and order, schedules across DST, UTC commands, retries, failure alert
 ├── dashboards/                       # AI/BI dashboard on gold, deployed with the bundle (ADR 0017)
 │   ├── README.md                     # layout spec, export and re-sync commands
 │   ├── datasets/                     # one SQL file per dataset; tables without catalog or schema
