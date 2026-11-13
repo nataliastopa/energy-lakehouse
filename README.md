@@ -10,7 +10,7 @@ At a glance:
 
 - Data sources: PSE prices and generation; IMGW weather, current hour and archive.
 - Pipeline: Airflow -> Unity Catalog raw -> PySpark bronze/silver -> dbt gold -> AI/BI dashboard.
-- Dev and prod with separate service principals; prod released from tags `v1.0.0` and `v1.0.1`.
+- Dev and prod with separate service principals; prod released from annotated tags (see Releases).
 - Quality: 752 tests, CI on every pull request and push to main, 23 ADRs.
 - Result: shifting a dishwasher, washing machine or dryer to the cheapest window saved on average
   about 0.23-0.45 PLN per cycle over about 2.4 years of data.
@@ -186,7 +186,7 @@ tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills P
   ([ADR 0009](docs/adr/0009-pse-backfill.md)).
 - RCE is a stand-in: real dynamic tariffs follow TGE day-ahead prices, and costs leave out seller
   margin and distribution fees ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
-- Dev runs daily from Airflow. Prod is deployed from release tags (`v1.0.0`, `v1.0.1`) and was
+- Dev runs daily from Airflow. Prod is deployed from release tags (see Releases) and was
   loaded once with a 7-day window through `make prod-ingest` and `make prod-transform`
   ([ADR 0023](docs/adr/0023-prod-release.md)).
 - Failed Databricks jobs send an email on dev and prod; no failure has triggered it yet, so its
