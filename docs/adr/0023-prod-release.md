@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-11)
+Accepted (amended 2026-11-13)
 
 Identifiers redacted before publication (2026-11-11).
 
@@ -202,3 +202,10 @@ the Free Edition quota with dev (F4).
   tests passed).
 - C6. Verification is by job run results and dbt tests only, because the admin has no `SELECT` on
   prod ([ADR 0011](0011-databricks-job-deployment.md), A6).
+
+### 2026-11-13: package version matches the release tag (#112)
+
+- D1. The release procedure (decision 3) gains a first step: set `version` in `pyproject.toml` to
+  the tag without the `v` and merge it to `main` before tagging.
+- D2. Known inconsistency: `v1.0.0` and `v1.0.1` were tagged with package version `0.1.0`. Fixed
+  from `v1.0.2`.

@@ -1,7 +1,7 @@
 [project]
 name = "energy-lakehouse"
-version = "0.1.0"
-description = "Batch lakehouse pipeline for Polish electricity prices and dynamic tariff savings"
+version = "1.0.2"
+description = "End-to-end batch lakehouse on Polish energy and weather data: when is electricity cheapest and how much does shifting appliance use save"
 readme = "README.md"
 authors = [
     { name = "Natalia Stopa", email = "172428269+nataliastopa@users.noreply.github.com" }
