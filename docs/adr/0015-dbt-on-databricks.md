@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-09)
+Accepted (amended 2026-11-14)
 
 Identifiers redacted before publication (2026-11-11).
 
@@ -161,3 +161,11 @@ After `make tf-apply` of `databricks_sql_access`:
 - A6. `catalog` and `schema` reach the generated profile: `workspace.dev_gold.stg_pse__energy_price`
   has 84484 rows, last `business_date` 2026-11-10, the same as silver.
 - A7. Sync with `exclude: ["*", "!dbt/", "!dbt/**"]` uploaded only `dbt/` (7 files).
+
+### 2026-11-14: dbt parse in CI
+
+Issue #117. The CI job `checks` runs `make dbt-parse` after `make test`, with the `uvx` that
+comes with `setup-uv`. It uses the placeholder `DBT_HOST`, `DBT_HTTP_PATH` and `DBT_ACCESS_TOKEN`
+values from the `Makefile`, so CI still holds no credentials (ADR 0004). This replaces "Nothing in
+CI runs dbt" in Consequences: `dbt deps` in CI downloads packages from dbt Hub, and `dbt build`
+still runs only on the job.

@@ -532,7 +532,9 @@ The job `checks` runs on every pull request and on every push to `main`:
 1. `uv sync --locked`, which fails if `uv.lock` does not match `pyproject.toml`.
 2. `make lint`.
 3. `make test`.
-4. All pre-commit hooks on all files, with Terraform pinned to the same version as `versions.tf`
+4. `make dbt-parse`, with the placeholder connection values from the `Makefile`; it downloads
+   the dbt packages from dbt Hub.
+5. All pre-commit hooks on all files, with Terraform pinned to the same version as `versions.tf`
    (kept in sync by hand) and no Azure login.
 
 ### Repository ruleset on `main`
