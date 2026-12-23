@@ -19,6 +19,15 @@ repos:
     rev: v8.30.0
     hooks:
       - id: gitleaks
+      # The hook above scans staged changes only, so in CI it has nothing to scan.
+      - id: gitleaks
+        alias: gitleaks-history
+        name: gitleaks (full history)
+        args: [--pre-commit=false, --staged=false]
+        stages: [manual]
+        # Never skipped for lack of files, and the log shows how many commits were scanned.
+        always_run: true
+        verbose: true
 
   - repo: https://github.com/antonbabenko/pre-commit-terraform
     rev: v1.109.4

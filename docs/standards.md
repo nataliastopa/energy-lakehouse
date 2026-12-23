@@ -400,7 +400,8 @@ exception needs an ADR with its reasoning before the code is written.
 
 ### Security
 
-- No secrets in the repository or its Git history. `gitleaks` runs in pre-commit and in CI.
+- No secrets in the repository or its Git history. `gitleaks` scans staged changes in pre-commit and
+  the full history in CI.
 - Least privilege for the Terraform state: access is through Entra ID only, shared-key access on the
   storage account is disabled, and the signed-in user holds Storage Blob Data Contributor scoped to
   that account alone ([ADR 0004](adr/0004-terraform-state-and-ci.md)).
@@ -487,7 +488,8 @@ Runs on every commit after `uv run pre-commit install`, and on all files in CI.
 - File hygiene: trailing whitespace, final newline, valid YAML, merge-conflict markers and large
   files. The raw fixture directories are excluded from the whitespace and newline fixers so that API
   responses stay byte-for-byte.
-- `gitleaks`: secrets.
+- `gitleaks`: secrets in staged changes. `gitleaks-history` scans the full history; it is in the
+  `manual` stage, so commits skip it and CI runs it as a separate step.
 - `terraform_fmt` and `terraform_validate`: formatting and validity of `infra/`. Validation
   initializes without a backend and with a read-only lock file, so it needs no credentials and fails
   if `.terraform.lock.hcl` is out of date.
@@ -534,8 +536,10 @@ The job `checks` runs on every pull request and on every push to `main`:
 3. `make test`.
 4. `make dbt-parse`, with the placeholder connection values from the `Makefile`; it downloads
    the dbt packages from dbt Hub.
-5. All pre-commit hooks on all files, with Terraform pinned to the same version as `versions.tf`
-   (kept in sync by hand) and no Azure login.
+5. All commit-stage pre-commit hooks on all files, with Terraform pinned to the same version as
+   `versions.tf` (kept in sync by hand) and no Azure login.
+6. The `gitleaks-history` hook on the full Git history, which the checkout fetches with
+   `fetch-depth: 0`.
 
 ### Repository ruleset on `main`
 

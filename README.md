@@ -131,8 +131,9 @@ flowchart LR
   ([ADR 0020](docs/adr/0020-alerts.md)).
 - **Tests and CI.** As of v1.0.2, 752 pytest tests pass with 96.40% coverage (minimum 80%),
   including local Spark tests;
-  DAG tests run in the Airflow image. CI runs `make lint`, `make test`, `dbt parse` and all
-  pre-commit hooks (gitleaks, terraform validate, sqlfluff) with no cloud credentials
+  DAG tests run in the Airflow image. CI runs `make lint`, `make test`, `dbt parse`, all
+  pre-commit hooks (terraform validate, sqlfluff) and a gitleaks scan of the full Git history,
+  with no cloud credentials
   ([ADR 0004](docs/adr/0004-terraform-state-and-ci.md),
   [ADR 0010](docs/adr/0010-spark-runtime-and-local-tests.md)).
 - **dbt tests including a unit test.** The first gold dev run passed 48 tests and a unit test of
