@@ -4,6 +4,11 @@ resource "databricks_schema" "layer" {
   catalog_name = local.catalog
   name         = each.key
   comment      = "${each.value.env}: ${local.layer_comments[each.value.layer]}"
+
+  # The raw schemas hold the landing volumes; one for_each block protects all layers alike.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "databricks_volume" "landing" {
@@ -14,6 +19,12 @@ resource "databricks_volume" "landing" {
   name         = "landing"
   volume_type  = "MANAGED"
   comment      = "Landing zone for raw files uploaded by Airflow (ADR 0003)."
+
+  # Replacing or destroying it deletes the raw files, and IMGW current-hour readings cannot be
+  # downloaded again (ADR 0003).
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "databricks_service_principal" "ingest" {
