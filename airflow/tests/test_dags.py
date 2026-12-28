@@ -92,6 +92,7 @@ class TestDagBag(unittest.TestCase):
     def test_transform_tasks_run_in_sequence(self):
         dag = get_dag("transform")
         order = [
+            "check_ingest",
             "rce_pln",
             "silver_energy_price",
             "his_wlk_cal",
@@ -188,6 +189,7 @@ class TestCommands(unittest.TestCase):
     def test_transform_commands_get_data_interval_end_in_utc(self):
         # 16:30 CET on the day the clocks go back, with a fraction that must be dropped.
         end = datetime(2026, 10, 25, 16, 30, 0, 123456, tzinfo=WARSAW)
+        assert render("transform", "check_ingest", end) == f"{CLI} check-pse 2026-10-25T15:30:00Z"
         expected = {
             "rce_pln": "pse rce-pln",
             "his_wlk_cal": "pse his-wlk-cal",
@@ -212,8 +214,9 @@ class TestCommands(unittest.TestCase):
         )
 
     def test_transform_rejects_naive_time(self):
-        with self.assertRaisesRegex(ValueError, "timezone-aware"):
-            render("transform", "synop", datetime(2026, 11, 6, 15, 30))  # noqa: DTZ001
+        for task_id in ("check_ingest", "synop"):
+            with self.subTest(task_id), self.assertRaisesRegex(ValueError, "timezone-aware"):
+                render("transform", task_id, datetime(2026, 11, 6, 15, 30))  # noqa: DTZ001
 
     def test_imgw_takes_no_time_argument(self):
         assert get_dag("ingest_imgw").get_task("synop").python_callable() == f"{CLI} imgw"

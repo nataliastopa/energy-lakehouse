@@ -14,37 +14,52 @@ from energy_lakehouse.transform.schedule import (
 WINTER = datetime(2026, 11, 6, 15, 30, tzinfo=UTC)
 FALL_BACK = datetime(2026, 10, 25, 15, 30, tzinfo=UTC)
 SPRING_FORWARD = datetime(2026, 3, 29, 14, 30, tzinfo=UTC)
+MARCH_FIRST = datetime(2026, 3, 1, 15, 30, tzinfo=UTC)
+YEAR_END = datetime(2026, 12, 31, 15, 30, tzinfo=UTC)
+NEW_YEAR = datetime(2027, 1, 1, 15, 30, tzinfo=UTC)
+# Still November in UTC.
+AFTER_WARSAW_MIDNIGHT = datetime(2026, 12, 1, 0, 30, tzinfo=WARSAW)
 
 
+@pytest.mark.parametrize("layer", ["bronze", "silver"])
 @pytest.mark.parametrize(
-    ("run_time", "report", "from_date", "to_date"),
+    ("run_time", "from_date", "rce_pln_to", "his_wlk_cal_to"),
     [
-        (WINTER, "rce-pln", date(2026, 10, 31), date(2026, 11, 7)),
-        (WINTER, "his-wlk-cal", date(2026, 10, 29), date(2026, 11, 5)),
-        (FALL_BACK, "rce-pln", date(2026, 10, 19), date(2026, 10, 26)),
-        (FALL_BACK, "his-wlk-cal", date(2026, 10, 17), date(2026, 10, 24)),
-        (SPRING_FORWARD, "rce-pln", date(2026, 3, 23), date(2026, 3, 30)),
-        (SPRING_FORWARD, "his-wlk-cal", date(2026, 3, 21), date(2026, 3, 28)),
+        (WINTER, date(2026, 10, 1), date(2026, 11, 7), date(2026, 11, 5)),
+        (FALL_BACK, date(2026, 9, 1), date(2026, 10, 26), date(2026, 10, 24)),
+        (SPRING_FORWARD, date(2026, 2, 1), date(2026, 3, 30), date(2026, 3, 28)),
+        (MARCH_FIRST, date(2026, 2, 1), date(2026, 3, 2), date(2026, 2, 28)),
+        (YEAR_END, date(2026, 11, 1), date(2027, 1, 1), date(2026, 12, 30)),
+        (NEW_YEAR, date(2026, 12, 1), date(2027, 1, 2), date(2026, 12, 31)),
+        (AFTER_WARSAW_MIDNIGHT, date(2026, 11, 1), date(2026, 12, 2), date(2026, 11, 30)),
+    ],
+    ids=[
+        "ordinary-day",
+        "fall-back",
+        "spring-forward",
+        "march-first",
+        "year-end",
+        "new-year",
+        "after-warsaw-midnight",
     ],
 )
-def test_pse_ends_at_business_date_of_the_ingest_run(run_time, report, from_date, to_date) -> None:
-    assert build_scheduled_request("pse", report, run_time) == JobRequest(
-        "pse", report, from_date, to_date
+def test_pse_runs_from_the_previous_warsaw_month_to_the_ingested_business_date(
+    run_time, from_date, rce_pln_to, his_wlk_cal_to, layer
+) -> None:
+    assert build_scheduled_request("pse", "rce-pln", run_time, layer=layer) == JobRequest(
+        "pse", "rce-pln", from_date, rce_pln_to
+    )
+    assert build_scheduled_request("pse", "his-wlk-cal", run_time, layer=layer) == JobRequest(
+        "pse", "his-wlk-cal", from_date, his_wlk_cal_to
     )
 
 
-def test_lookback_covers_eight_dates_both_ends_included() -> None:
-    request = build_scheduled_request("pse", "rce-pln", WINTER)
+@pytest.mark.parametrize("run_time", [WINTER, FALL_BACK, SPRING_FORWARD, YEAR_END, NEW_YEAR])
+def test_bronze_synop_covers_eight_dates_both_ends_included(run_time) -> None:
+    request = build_scheduled_request("imgw", "synop", run_time)
     assert request.from_date is not None
-    assert request.to_date is not None
+    assert request.to_date == run_time.date()
     assert request.to_date - request.from_date == timedelta(days=7)
-
-
-def test_pse_range_crosses_the_year() -> None:
-    run_time = datetime(2027, 1, 1, 15, 30, tzinfo=UTC)
-    assert build_scheduled_request("pse", "rce-pln", run_time) == JobRequest(
-        "pse", "rce-pln", date(2026, 12, 26), date(2027, 1, 2)
-    )
 
 
 def test_synop_ends_at_the_utc_date_of_the_run() -> None:

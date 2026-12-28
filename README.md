@@ -192,10 +192,10 @@ tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills P
   cannot be fetched later.
 - RCE is a stand-in: real dynamic tariffs follow TGE day-ahead prices, and costs leave out seller
   margin and distribution fees ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
-- Dev is scheduled daily in Airflow; its raw data ends on 2026-11-14 (checked 2026-12-28).
-  Prod is deployed from release tags (see Releases) and was
-  loaded once with a 7-day window through `make prod-ingest` and `make prod-transform`
-  ([ADR 0023](docs/adr/0023-prod-release.md)).
+- Dev is scheduled daily in Airflow. IMGW current-hour readings from 2026-11-14 to 2026-12-28 are
+  permanently missing; the monthly archive fills in most stations.
+- Prod is deployed from release tags (see Releases) and was loaded once with a 7-day window through
+  `make prod-ingest` and `make prod-transform` ([ADR 0023](docs/adr/0023-prod-release.md)).
 - Failed Databricks jobs send an email on dev and prod; no failure has triggered it yet, so its
   delivery is not verified. Failed Airflow tasks (dev only, because Airflow runs dev) send an ntfy
   push if `ENERGY_LAKEHOUSE_NTFY_TOPIC` is set in `.env`; delivery was verified with a test message

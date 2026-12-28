@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-07)
+Accepted (amended 2026-12-28)
 
 Identifiers redacted before publication (2026-11-11).
 
@@ -150,3 +150,8 @@ Dev results:
   2026-11-06..2026-11-07 loaded 7 rows (the 7 stored hours); a repeat added 0. `pse/rce-pln`
   2026-11-05..2026-11-06 through the new job added 0 rows; the table stayed at 881.
 - With `sync.exclude: ["*"]` the deploy uploaded no bundle files and the wheel task ran.
+
+### 2026-12-28: PSE lookback replaced
+
+The 7-day lookback now applies to `imgw/synop` only. PSE ranges start on the first day of the
+previous month ([ADR 0013](0013-transform-trigger.md), amendment 2026-12-28).

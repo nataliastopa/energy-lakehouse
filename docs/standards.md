@@ -96,7 +96,7 @@ energy-lakehouse/
 │   ├── timeutils.py                  # UTC, settlement periods, 23- and 25-hour days
 │   ├── ingestion/
 │   │   ├── __main__.py               # CLI: python -m energy_lakehouse.ingestion <report> <date> | imgw | imgw-archive
-│   │   │                             # | scheduled (<report> | imgw-archive) <run_time>
+│   │   │                             # | scheduled (<report> | imgw-archive) <run_time> | check-pse <run_time>
 │   │   ├── http.py                   # shared client: timeout, retry, rate limit, body and headers
 │   │   ├── models.py                 # SourceRow: strict base row model shared by all sources
 │   │   ├── contract.py               # decode JSON, validate rows, warn about unknown fields
@@ -106,6 +106,7 @@ energy-lakehouse/
 │   │   │   ├── contract.py           # value envelope, nextLink, completeness check (ADR 0002)
 │   │   │   ├── client.py             # fetch a business date, follow nextLink, keep raw bodies
 │   │   │   ├── ingest.py             # fetch and validate one business date, then store its pages
+│   │   │   ├── readiness.py          # fail unless raw holds the dates of a scheduled run (ADR 0013)
 │   │   │   └── schedule.py           # business date of a scheduled run, per report (ADR 0007)
 │   │   └── imgw/
 │   │       ├── models.py             # synop row model: used fields only, strings to Decimal (ADR 0005)
@@ -122,9 +123,9 @@ energy-lakehouse/
 │   ├── transform/
 │   │   ├── __main__.py               # CLI: python -m energy_lakehouse.transform scheduled <source> <report> <run_time>
 │   │   │                             # | manual <source> <report> [--from-date --to-date]; [--layer bronze|silver|gold]
-│   │   ├── schedule.py               # date range of a scheduled run: 7-day lookback (ADR 0012), silver
-│   │   │                             # synop from the previous UTC month (ADR 0013); the reports the
-│   │   │                             # silver and gold jobs accept
+│   │   ├── schedule.py               # date range of a scheduled run: PSE and silver synop from the previous
+│   │   │                             # month (ADR 0013), bronze synop 7-day lookback (ADR 0012); the
+│   │   │                             # reports the silver and gold jobs accept
 │   │   └── trigger.py                # run bronze-{env}, silver-{env} (with the report) or gold-{env} by name
 │   │                                 # with the SDK, wait, cancel on timeout
 │   └── spark/
@@ -446,8 +447,11 @@ Quotations below were checked on 2026-11-04.
   restricted to a limited set of trusted domains." Consequence: invariant 5.
 - **Free Edition accounts can be deleted when inactive**, so raw is not a permanent archive
   ([ADR 0003](adr/0003-storage.md)).
-- **Airflow runs only while the laptop is on.** Consequence: gaps in the data are filled by
-  backfill ([ADR 0009](adr/0009-pse-backfill.md)).
+- **Airflow runs only while the laptop is on.** Consequence: missed PSE business dates are filled
+  by catchup and backfill ([ADR 0009](adr/0009-pse-backfill.md)). Missed IMGW current-hour readings
+  cannot be fetched later, because the API serves only the newest hour
+  ([ADR 0005](adr/0005-imgw-current-hour-contract.md)); the monthly archive covers those hours once
+  published, for the stations it contains ([ADR 0006](adr/0006-imgw-archive-versions.md)).
 - **Azure for Students has a limited credit.** "Free (no credit card required) with a $100 credit,
   which can be used within 12 months on most Azure products." Consequence: Azure holds only the
   Terraform state ([ADR 0003](adr/0003-storage.md)); no VMs and no Azure

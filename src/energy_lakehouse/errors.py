@@ -41,6 +41,14 @@ class RawLayoutError(EnergyLakehouseError):
     """A complete raw run does not hold what the raw layout promises, so bronze cannot load it."""
 
 
+class RawNotReadyError(EnergyLakehouseError):
+    """Raw has no complete run for a business date that the transform is about to load."""
+
+    def __init__(self, missing: tuple[str, ...]) -> None:
+        super().__init__(f"no complete raw run for: {', '.join(missing)}")
+        self.missing = missing
+
+
 class SourceFutureTimeError(EnergyLakehouseError):
     """A source timestamp is later than the run time, which disproves its assumed timezone."""
 

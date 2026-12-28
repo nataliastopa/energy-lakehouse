@@ -22,6 +22,7 @@ from energy_lakehouse.ingestion.imgw.archive.ingest import (
 )
 from energy_lakehouse.ingestion.imgw.ingest import ingest_current_hour
 from energy_lakehouse.ingestion.pse.ingest import REPORTS, ingest_business_date
+from energy_lakehouse.ingestion.pse.readiness import check_scheduled_days
 from energy_lakehouse.ingestion.pse.schedule import compute_business_date
 from energy_lakehouse.ingestion.storage import FilesClient, RawRun, create_files_client
 from energy_lakehouse.settings import load_settings
@@ -32,6 +33,7 @@ logger = logging.getLogger(__name__)
 IMGW_COMMAND = "imgw"
 IMGW_ARCHIVE_COMMAND = "imgw-archive"
 SCHEDULED_COMMAND = "scheduled"
+CHECK_PSE_COMMAND = "check-pse"
 MONTH_LAYOUT = "month"
 STATION_YEAR_LAYOUT = "station-year"
 # [0-9], not \d, which matches non-ASCII digits too.
@@ -67,7 +69,13 @@ class ScheduledArchiveArgs:
     run_time: datetime
 
 
-type CliArgs = PseArgs | ImgwArgs | ImgwArchiveArgs | ScheduledPseArgs | ScheduledArchiveArgs
+@dataclass(frozen=True)
+class CheckPseArgs:
+    run_time: datetime
+
+
+type IngestArgs = PseArgs | ImgwArgs | ImgwArchiveArgs | ScheduledPseArgs | ScheduledArchiveArgs
+type CliArgs = IngestArgs | CheckPseArgs
 
 
 def parse_business_date(value: str) -> date:
@@ -151,21 +159,31 @@ def parse_args(argv: Sequence[str] | None) -> CliArgs:
         IMGW_ARCHIVE_COMMAND, help="IMGW monthly archive files expected at the run time"
     )
     scheduled_archive.add_argument("run_time", type=parse_run_time, help=run_time_help)
+    # The transform DAG runs it first, so that no Databricks job starts before the ingest is done
+    # (ADR 0013).
+    check_pse = commands.add_parser(
+        CHECK_PSE_COMMAND, help="fail unless raw holds both PSE reports of a scheduled run"
+    )
+    check_pse.add_argument("run_time", type=parse_run_time, help=run_time_help)
     namespace = parser.parse_args(argv)
     if namespace.command == IMGW_COMMAND:
         return ImgwArgs()
+    if namespace.command == CHECK_PSE_COMMAND:
+        return CheckPseArgs(namespace.run_time)
     if namespace.command == SCHEDULED_COMMAND:
         if namespace.scheduled_command == IMGW_ARCHIVE_COMMAND:
             return ScheduledArchiveArgs(namespace.run_time)
         return ScheduledPseArgs(namespace.scheduled_command, namespace.run_time)
     if namespace.command == IMGW_ARCHIVE_COMMAND:
-        if namespace.layout == MONTH_LAYOUT:
-            return ImgwArchiveArgs(namespace.month)
-        return ImgwArchiveArgs(StationYearFile(namespace.year, namespace.station))
+        return ImgwArchiveArgs(
+            namespace.month
+            if namespace.layout == MONTH_LAYOUT
+            else StationYearFile(namespace.year, namespace.station)
+        )
     return PseArgs(namespace.command, namespace.business_date)
 
 
-def ingest(args: CliArgs, http: HttpClient, files: FilesClient, run: RawRun) -> tuple[str, ...]:
+def ingest(args: IngestArgs, http: HttpClient, files: FilesClient, run: RawRun) -> tuple[str, ...]:
     if isinstance(args, ImgwArgs):
         return ingest_current_hour(http, files, run)
     if isinstance(args, ImgwArchiveArgs):
@@ -196,9 +214,13 @@ def main(
         settings = load_settings()
         if files is None:
             files = create_files_client(settings.databricks_profile)
+        run = RawRun(settings.environment, uuid4())
+        if isinstance(args, CheckPseArgs):
+            check_scheduled_days(files, run, args.run_time)
+            logger.info("raw holds both PSE reports of run time %s", args.run_time.isoformat())
+            return 0
         if http is None:
             http = HttpClient(requests.Session())
-        run = RawRun(settings.environment, uuid4())
         paths = ingest(args, http, files, run)
     except EnergyLakehouseError as err:
         # Pydantic messages span several lines; a caller reading stderr gets exactly one.

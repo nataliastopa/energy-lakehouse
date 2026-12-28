@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from airflow.sdk import CronTriggerTimetable, dag, task
-from ingestion_defaults import DEFAULT_ARGS, format_run_time
+from ingestion_defaults import DEFAULT_ARGS, INGESTION_CLI, format_run_time
 
 # Same venv as the ingestion CLI (ADR 0007, decision 2).
 TRANSFORM_CLI = "/opt/energy-lakehouse/venv/bin/python -m energy_lakehouse.transform"
@@ -20,6 +20,11 @@ def transform_command(source: str, report: str, data_interval_end: datetime) -> 
     default_args=DEFAULT_ARGS,
 )
 def transform() -> None:
+    # Before any Databricks job: the ingest may still be retrying at 16:30 (ADR 0013).
+    @task.bash(skip_on_exit_code=None)
+    def check_ingest(data_interval_end: datetime) -> str:
+        return f"{INGESTION_CLI} check-pse {format_run_time(data_interval_end)}"
+
     @task.bash(skip_on_exit_code=None)
     def rce_pln(data_interval_end: datetime) -> str:
         return transform_command("pse", "rce-pln", data_interval_end)
@@ -57,7 +62,8 @@ def transform() -> None:
         return f"{transform_command('pse', 'rce-pln', data_interval_end)} --layer gold"
 
     (
-        rce_pln()
+        check_ingest()
+        >> rce_pln()
         >> silver_energy_price()
         >> his_wlk_cal()
         >> silver_grid_generation()

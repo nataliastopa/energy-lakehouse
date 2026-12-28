@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-13)
+Accepted (amended 2026-12-28)
 
 Identifiers redacted before publication (2026-11-11).
 
@@ -209,3 +209,10 @@ the Free Edition quota with dev (F4).
   the tag without the `v` and merge it to `main` before tagging.
 - D2. Known inconsistency: `v1.0.0` and `v1.0.1` were tagged with package version `0.1.0`. Fixed
   from `v1.0.2`.
+
+### 2026-12-28: PSE ranges and gap test
+
+- E1. From the next release, scheduled PSE ranges start on the first day of the previous month, not
+  7 days back as in B5, and `dbt build` fails when a business date is missing between two others.
+  After a break, a single `make prod-run` is no longer enough: follow
+  [ADR 0013](0013-transform-trigger.md), G6.

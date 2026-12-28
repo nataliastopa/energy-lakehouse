@@ -13,8 +13,8 @@ def settings_environment(monkeypatch) -> None:
 @pytest.mark.parametrize(
     ("source", "report", "parameters"),
     [
-        ("pse", "rce-pln", ("pse", "rce-pln", "2026-10-31", "2026-11-07")),
-        ("pse", "his-wlk-cal", ("pse", "his-wlk-cal", "2026-10-29", "2026-11-05")),
+        ("pse", "rce-pln", ("pse", "rce-pln", "2026-10-01", "2026-11-07")),
+        ("pse", "his-wlk-cal", ("pse", "his-wlk-cal", "2026-10-01", "2026-11-05")),
         ("imgw", "synop", ("imgw", "synop", "2026-10-30", "2026-11-06")),
         ("imgw", "synop_archive", ("imgw", "synop_archive", "", "")),
     ],
@@ -43,7 +43,7 @@ def test_scheduled_silver_gets_the_bronze_rce_pln_dates(jobs) -> None:
     assert jobs.listed_names == ["silver-dev"]
     assert jobs.started[0][1] == {
         "report": "rce-pln",
-        "from_date": "2026-10-31",
+        "from_date": "2026-10-01",
         "to_date": "2026-11-07",
     }
 
@@ -62,7 +62,7 @@ def test_scheduled_silver_his_wlk_cal_gets_the_bronze_his_wlk_cal_dates(jobs) ->
         "from_date": bronze["from_date"],
         "to_date": bronze["to_date"],
     }
-    assert silver["from_date"] == "2026-10-29"
+    assert silver["from_date"] == "2026-10-01"
     assert silver["to_date"] == "2026-11-05"
 
 

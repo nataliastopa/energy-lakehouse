@@ -106,6 +106,10 @@ def test_each_run_gets_a_new_run_id(http, session, files) -> None:
         ["scheduled", "imgw-archive", "2026-11-06T15:00:00+01:00"],
         # The current hour needs no run time, so it has no scheduled command.
         ["scheduled", "imgw", "2026-11-06T15:00:00Z"],
+        ["check-pse"],
+        ["check-pse", "2026-12-28"],
+        ["check-pse", "2026-12-28T15:30:00"],
+        ["check-pse", "2026-12-28T16:30:00+01:00"],
         [],
     ],
 )
@@ -275,3 +279,48 @@ def test_scheduled_imgw_archive_untolerated_404_returns_one_after_later_months(
     assert stderr.count("\n") == 1
     assert "2026_01_s" in stderr
     assert "404" in stderr
+
+
+CHECK_PSE_ARGV = ["check-pse", "2026-12-28T15:30:00Z"]
+LANDING_PSE = "/Volumes/workspace/prod_raw/landing/pse"
+RCE_PLN_RUN = f"{LANDING_PSE}/rce-pln/business_date=2026-12-29/run_id=a"
+HIS_WLK_CAL_RUN = f"{LANDING_PSE}/his-wlk-cal/business_date=2026-12-27/run_id=a"
+
+
+def test_check_pse_returns_zero_when_both_reports_are_complete(http, session, files) -> None:
+    files.files = {f"{RCE_PLN_RUN}/_SUCCESS": b"", f"{HIS_WLK_CAL_RUN}/_SUCCESS": b""}
+
+    assert main(CHECK_PSE_ARGV, files=files, http=http) == 0
+
+    assert session.urls == []
+    assert files.calls == []
+
+
+@pytest.mark.parametrize(
+    ("stored", "missing"),
+    [
+        ([], ["rce-pln 2026-12-29", "his-wlk-cal 2026-12-27"]),
+        ([f"{HIS_WLK_CAL_RUN}/_SUCCESS"], ["rce-pln 2026-12-29"]),
+        ([f"{RCE_PLN_RUN}/_SUCCESS"], ["his-wlk-cal 2026-12-27"]),
+        (
+            [f"{HIS_WLK_CAL_RUN}/_SUCCESS", f"{RCE_PLN_RUN}/page-1.json"],
+            ["rce-pln 2026-12-29"],
+        ),
+    ],
+    ids=["both-missing", "rce-pln-missing", "his-wlk-cal-missing", "rce-pln-without-marker"],
+)
+def test_check_pse_returns_one_and_names_only_the_missing_dates(
+    session, files, capsys, stored, missing
+) -> None:
+    files.files = dict.fromkeys(stored, b"")
+
+    assert main(CHECK_PSE_ARGV, files=files, http=HttpClient(session)) == 1
+
+    stderr = capsys.readouterr().err
+    assert stderr.startswith("error: ")
+    assert stderr.endswith("\n")
+    assert stderr.count("\n") == 1
+    named = re.findall(r"(?:rce-pln|his-wlk-cal) \d{4}-\d{2}-\d{2}", stderr)
+    assert sorted(named) == sorted(missing)
+    assert session.urls == []
+    assert files.calls == []

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-11)
+Accepted (amended 2026-12-28)
 
 Identifiers redacted before publication (2026-11-11).
 
@@ -211,3 +211,36 @@ image needs a rebuild before the venv has the new module.
   1.5 minutes end to end. A 62-day range is expected to stay well under the 15-minute wait.
   `make airflow-test`: 23 tests OK.
 - E6. As in Consequences, the Airflow image needs a rebuild before the new task can run.
+
+### 2026-12-28: gaps after a long break
+
+Airflow was off from 2026-11-14 to 2026-12-28. The catchup of `ingest_pse` stored the 45 missed
+runs in raw, but `transform` has no catchup and its range held only the last 8 business dates, so
+the older ones would never have reached silver and gold, and no test would have failed.
+
+- G1. Scheduled PSE bronze and silver ranges start on the first day of the month before the Warsaw
+  date of the run time. This supersedes the PSE range in decision 1, B2 and D2. The start does not
+  follow the end of the range: on the last day of a month `rce-pln` ends in the next month, and the
+  range would lose a whole month. A break of up to about 4 weeks is always covered; a longer one
+  may need `manual` with a wide range. Bronze `imgw/synop` keeps the 7-day lookback (ADR 0012).
+- G2. `transform` starts with `check_ingest`: `python -m energy_lakehouse.ingestion check-pse
+  <run_time>` exits with code 1 unless raw has a complete run for both PSE business dates of the
+  run time. The task retries like the others (`DEFAULT_ARGS`) and uses no Databricks compute. It
+  does not check the IMGW archive: an unchanged file stores nothing, and a late one is loaded by
+  the next run. After a long break the retries can run out before the catchup reaches the newest
+  date; clear `check_ingest` once the catchup is done.
+- G3. `dbt/tests/assert_no_business_date_gaps.sql` fails when a mart skips a business date. It
+  does not use the current date; a missing newest date is what G2 catches. Neither notices that
+  Airflow is off.
+- G4. A date PSE never publishes stops `transform` for one run per report, then keeps the gap test
+  failing until an exception with its source is added. Until then the `gold` task retries, which is
+  up to 4 full `dbt build` runs and 4 emails a day.
+- G5. Not `catchup=True` on `transform`: 45 full runs of 8 jobs would risk the Free Edition quota.
+- G6. Prod gets the same ranges and the gap test with the next release. Its dates missed since the
+  first load must be ingested (`make prod-ingest` per run time) before the next `make
+  prod-transform`, or the gap test fails. Dates before the start of the scheduled range also need
+  `python -m energy_lakehouse.transform manual` for bronze and silver of both PSE reports, with the
+  `PROD_ENV` variables of the `Makefile`, before gold.
+- G7. The Airflow image needs a rebuild and the bundle a deploy before the DAG can run. Runs up to
+  2026-12-31 cover the whole break; from 2027-01-01 the range starts on 2026-12-01 and November
+  needs `manual`.

@@ -2,9 +2,10 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from energy_lakehouse.ingestion.pse.schedule import compute_business_date
+from energy_lakehouse.timeutils import to_warsaw_date
 
-# ADR 0012, amendment "lookback": a catchup after a week offline writes partitions at most a week
-# back. Both ends are included, so a range holds 8 dates.
+# Bronze synop only (ADR 0012, amendment "lookback"): up to 24 partitions a day make a longer range
+# slow to list, and the monthly archive covers older hours. Both ends are included: 8 dates.
 LOOKBACK = timedelta(days=7)
 PSE = "pse"
 IMGW = "imgw"
@@ -45,17 +46,21 @@ def build_scheduled_request(
     if source == PSE:
         # The partition the ingest run at 16:00 the same Warsaw day stored (ADR 0007).
         end = compute_business_date(report, run_time)
-    else:
-        # IMGW measured_at hours are UTC (ADR 0005).
-        if run_time.tzinfo is None:
-            msg = f"expected a timezone-aware datetime, got {run_time!r}"
-            raise ValueError(msg)
-        end = run_time.astimezone(UTC).date()
-        if layer == SILVER:
-            # The monthly archive file of the previous month is published and replaced during the
-            # current month (ADR 0006 F2, ADR 0007 F20); its rows must replace the current-hour
-            # rows of the same hours (ADR 0013, amendment 2026-11-11).
-            return JobRequest(source, report, _first_day_of_previous_month(end), end)
+        # Loads what a catchup stored after weeks offline (ADR 0013, amendment 2026-12-28). From the
+        # run date, not from end: on the last day of a month rce-pln ends in the next month, and
+        # the range would lose a whole month.
+        start = _first_day_of_previous_month(to_warsaw_date(run_time))
+        return JobRequest(source, report, start, end)
+    # IMGW measured_at hours are UTC (ADR 0005).
+    if run_time.tzinfo is None:
+        msg = f"expected a timezone-aware datetime, got {run_time!r}"
+        raise ValueError(msg)
+    end = run_time.astimezone(UTC).date()
+    if layer == SILVER:
+        # The monthly archive file of the previous month is published and replaced during the
+        # current month (ADR 0006 F2, ADR 0007 F20); its rows must replace the current-hour
+        # rows of the same hours (ADR 0013, amendment 2026-11-11).
+        return JobRequest(source, report, _first_day_of_previous_month(end), end)
     return JobRequest(source, report, end - LOOKBACK, end)
 
 
