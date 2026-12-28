@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-12-28)
 
 Identifiers redacted before publication (2026-11-11).
 
@@ -98,3 +98,67 @@ with the Databricks SDK. Databricks never reads Azure storage.
   IMGW current-hour API snapshots cannot, so for weather the archive is the source for history.
 - On a paid Azure Databricks workspace, an ADLS external location would be the standard choice;
   revisit this decision if the project moves there.
+
+## Amendments
+
+### 2026-12-28: manual backup of dev raw
+
+Raw had no copy outside Databricks. The IMGW current-hour snapshots, and archive versions that IMGW
+has since replaced (ADR 0006), cannot be downloaded again.
+
+Decision: copy all of dev raw to the laptop by hand, into a new dated directory each time. Prod is
+left out: it holds no current-hour snapshots. Backups stay outside the repository, and a second
+copy of the `.tar.gz` belongs outside the laptop. Make a new copy weekly while Airflow runs, and
+before risky infrastructure changes.
+
+Copy, on macOS, with the ingest DAGs paused so that raw does not change. This only reads from
+Databricks:
+
+```sh
+SRC=dbfs:/Volumes/workspace/dev_raw/landing
+NAME="raw-dev-$(date +%F)"
+mkdir -p ~/backups/energy-lakehouse && cd ~/backups/energy-lakehouse
+for report in pse/his-wlk-cal pse/rce-pln imgw/synop imgw/synop_archive; do
+  mkdir -p "$NAME/$report"
+  databricks fs cp -r "$SRC/$report" "$NAME/$report" -p energy-lakehouse || break
+done
+find "$NAME" -type f | wc -l
+```
+
+Check it before packing. An interrupted copy can leave a truncated file, and `_SUCCESS` only shows
+that the upload to Databricks was complete. The file count must not be lower than in the previous
+backup (2026-12-28: 3766 files). Then run the loop again with `NAME="$NAME-check"` and compare the
+two directories with `diff -r`; no output means they are identical. On a difference, start again in
+a new directory.
+
+Pack the first directory, with `NAME` set back to it. `COPYFILE_DISABLE=1` keeps the macOS `._*`
+files out of the archive:
+
+```sh
+(cd "$NAME" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 shasum -a 256 > SHA256SUMS)
+COPYFILE_DISABLE=1 tar -czf "$NAME.tar.gz" "$NAME"
+shasum -a 256 "$NAME.tar.gz" > "$NAME.tar.gz.sha256"
+```
+
+Restore to a new Databricks account. Not tested, because it needs a second account:
+
+1. Set `NAME` to the backup, check it with `shasum -a 256 -c "$NAME.tar.gz.sha256"`, unpack it and
+   run `shasum -a 256 -c SHA256SUMS` in the unpacked directory.
+2. Point the CLI profile `energy-lakehouse` at the new workspace and set the new
+   `databricks_account_id` in `terraform.tfvars`.
+3. The old Terraform state describes the deleted account, so set a new `key` in
+   `infra/databricks/backend.tf` and run
+   `terraform -chdir=infra/databricks init -reconfigure -lockfile=readonly`. Do not use
+   `-migrate-state`: it copies the old state to the new key. Then `make tf-plan` and
+   `make tf-apply`.
+4. Keep Airflow and the Databricks jobs off until the upload is checked: `_SUCCESS` can arrive
+   before the data files, and bronze would treat that run as complete. Copy each of the four
+   directories back to the same path with `databricks fs cp -r`, download the result and compare it
+   with the backup using `diff -r`.
+5. Deploy the bundle and load the tables in manual mode, in batches because of the compute quota
+   (ADR 0012). `synop_archive` takes no dates; the silver `synop` range must start at the oldest
+   archive file. Then load gold.
+6. Remove `~/.config/energy-lakehouse/airflow.databrickscfg`, which holds the old account's secret,
+   and run `make airflow-profile`. Fetch PSE from the last business date in the backup on with
+   `make airflow-ingest-pse RUN_TIME=...`, one day at a time: a backfill skips runs that already
+   succeeded (ADR 0009, F8).

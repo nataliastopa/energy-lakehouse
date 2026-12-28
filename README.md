@@ -185,11 +185,15 @@ tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills P
 - Databricks Free Edition: serverless only, a daily compute quota (backfills run in batches),
   restricted outbound internet, and inactive accounts can be deleted, so raw is not a permanent
   archive ([ADR 0003](docs/adr/0003-storage.md), [standards](docs/standards.md#environment-constraints)).
-- Airflow runs only while the laptop is on; gaps are filled by catchup and backfill
-  ([ADR 0009](docs/adr/0009-pse-backfill.md)).
+  Dev raw is copied by hand to `~/backups/energy-lakehouse/`, outside the repository; the commands
+  to copy and restore it are in [ADR 0003](docs/adr/0003-storage.md#amendments).
+- Airflow runs only while the laptop is on. Catchup and backfill fill gaps in PSE data
+  ([ADR 0009](docs/adr/0009-pse-backfill.md)); IMGW current-hour readings missed in the meantime
+  cannot be fetched later.
 - RCE is a stand-in: real dynamic tariffs follow TGE day-ahead prices, and costs leave out seller
   margin and distribution fees ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
-- Dev runs daily from Airflow. Prod is deployed from release tags (see Releases) and was
+- Dev is scheduled daily in Airflow; its raw data ends on 2026-11-14 (checked 2026-12-28).
+  Prod is deployed from release tags (see Releases) and was
   loaded once with a 7-day window through `make prod-ingest` and `make prod-transform`
   ([ADR 0023](docs/adr/0023-prod-release.md)).
 - Failed Databricks jobs send an email on dev and prod; no failure has triggered it yet, so its
