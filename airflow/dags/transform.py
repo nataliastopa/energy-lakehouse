@@ -44,14 +44,11 @@ def transform() -> None:
         return f"{transform_command('pse', 'his-wlk-cal', data_interval_end)} --layer silver"
 
     @task.bash(skip_on_exit_code=None)
-    def synop(data_interval_end: datetime) -> str:
-        return transform_command("imgw", "synop", data_interval_end)
-
-    @task.bash(skip_on_exit_code=None)
     def synop_archive(data_interval_end: datetime) -> str:
         return transform_command("imgw", "synop_archive", data_interval_end)
 
-    # After both bronze IMGW tasks: weather_hourly merges current hours and archive files.
+    # Right after synop_archive. Current hours are no longer collected, so bronze has no daily task
+    # for them, but silver still merges the stored ones with the archive files (ADR 0024).
     @task.bash(skip_on_exit_code=None)
     def silver_weather(data_interval_end: datetime) -> str:
         return f"{transform_command('imgw', 'synop', data_interval_end)} --layer silver"
@@ -67,7 +64,6 @@ def transform() -> None:
         >> silver_energy_price()
         >> his_wlk_cal()
         >> silver_grid_generation()
-        >> synop()
         >> synop_archive()
         >> silver_weather()
         >> gold()

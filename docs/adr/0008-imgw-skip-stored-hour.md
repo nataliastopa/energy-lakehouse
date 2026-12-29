@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. The `ingest_imgw` DAG is removed by ADR 0024; the rule still holds for the `imgw` command.
 
 ## Date
 

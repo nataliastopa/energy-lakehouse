@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-12-29)
+Accepted (amended 2026-12-29). Current-hour data ends on 2026-12-29 (ADR 0024).
 
 ## Date
 

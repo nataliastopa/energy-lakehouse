@@ -34,7 +34,6 @@ energy-lakehouse/
 │   │   ├── ingestion_defaults.py     # venv CLI path, default_args, failure log and ntfy alert (ADR 0020),
 │   │   │                             # data_interval_end in UTC
 │   │   ├── ingest_pse.py             # rce_pln and his_wlk_cal, 16:00 Europe/Warsaw, catchup from go-live
-│   │   ├── ingest_imgw.py            # synop, every 15 minutes
 │   │   ├── ingest_imgw_archive.py    # archive, 16:00 Europe/Warsaw
 │   │   ├── transform.py              # bronze-{env} per report, silver-{env} after rce_pln, after
 │   │   │                             # his_wlk_cal and after synop_archive, then gold-{env}, in sequence,
@@ -447,11 +446,11 @@ Quotations below were checked on 2026-11-04.
   restricted to a limited set of trusted domains." Consequence: invariant 5.
 - **Free Edition accounts can be deleted when inactive**, so raw is not a permanent archive
   ([ADR 0003](adr/0003-storage.md)).
-- **Airflow runs only while the laptop is on.** Consequence: missed PSE business dates are filled
-  by catchup and backfill ([ADR 0009](adr/0009-pse-backfill.md)). Missed IMGW current-hour readings
-  cannot be fetched later, because the API serves only the newest hour
-  ([ADR 0005](adr/0005-imgw-current-hour-contract.md)); the monthly archive covers those hours once
-  published, for the stations it contains ([ADR 0006](adr/0006-imgw-archive-versions.md)).
+- **Airflow runs only while the laptop is on.** Consequence: missed PSE business dates are filled by
+  catchup and backfill ([ADR 0009](adr/0009-pse-backfill.md)). The daily IMGW archive run fetches
+  what was published in the meantime ([ADR 0006](adr/0006-imgw-archive-versions.md)). IMGW
+  current-hour readings, which cannot be fetched later, are not collected ([ADR
+  0024](adr/0024-stop-imgw-current-hour.md)).
 - **Azure for Students has a limited credit.** "Free (no credit card required) with a $100 credit,
   which can be used within 12 months on most Azure products." Consequence: Azure holds only the
   Terraform state ([ADR 0003](adr/0003-storage.md)); no VMs and no Azure
@@ -526,7 +525,7 @@ Runs on every commit after `uv run pre-commit install`, and on all files in CI.
   ([ADR 0009 amendment](adr/0009-pse-backfill.md#amendments)).
 - `make prod-ingest RUN_TIME=2026-11-11T15:00:00Z`: the scheduled PSE and IMGW archive ingestion
   for prod, on the host with the project venv. `make prod-transform RUN_TIME=...`: bronze, silver
-  and gold for prod, in the order of the `transform` DAG without the current-hour IMGW steps.
+  and gold for prod, in the order of the `transform` DAG, without `check_ingest`.
   `make prod-run RUN_TIME=...`: `prod-ingest`, then `prod-transform`. Each needs `RUN_TIME` and the
   prod profile file and stops at the first failure ([ADR 0023](adr/0023-prod-release.md),
   amendment 2026-11-11).

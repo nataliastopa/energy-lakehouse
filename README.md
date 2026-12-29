@@ -10,10 +10,10 @@ and shown on a Databricks dashboard.
 
 At a glance:
 
-- Data sources: PSE prices and generation; IMGW weather, current hour and archive.
+- Data sources: PSE prices and generation; IMGW weather from the monthly archive.
 - Pipeline: Airflow -> Unity Catalog raw -> PySpark bronze/silver -> dbt gold -> AI/BI dashboard.
 - Dev and prod with separate service principals; prod released from annotated tags (see Releases).
-- Quality: 752 tests, CI on every pull request and push to main, 23 ADRs.
+- Quality: 942 tests, CI on every pull request and push to main, 24 ADRs.
 - Result: shifting a dishwasher, washing machine or dryer to the cheapest window saved on average
   about 0.23-0.45 PLN per cycle over about 2.4 years of data.
 
@@ -53,7 +53,7 @@ A8).
 ```mermaid
 flowchart LR
     pse[PSE API<br/>prices,<br/>generation]
-    imgw[IMGW API<br/>and archive]
+    imgw[IMGW<br/>monthly archive]
 
     subgraph laptop[Laptop]
         airflow[Airflow<br/>Docker, CLI]
@@ -131,7 +131,7 @@ flowchart LR
   [ADR 0023](docs/adr/0023-prod-release.md)).
 - **Monitoring.** Failed Databricks jobs send an email; failed Airflow tasks send an ntfy push
   ([ADR 0020](docs/adr/0020-alerts.md)).
-- **Tests and CI.** As of v1.0.2, 752 pytest tests pass with 96.40% coverage (minimum 80%),
+- **Tests and CI.** As of 2026-12-29, 942 pytest tests pass with 96.67% coverage (minimum 80%),
   including local Spark tests;
   DAG tests run in the Airflow image. CI runs `make lint`, `make test`, `dbt parse`, all
   pre-commit hooks (terraform validate, sqlfluff) and a gitleaks scan of the full Git history,
@@ -192,7 +192,7 @@ ntfy push. The log says what is wrong and where (rows count from 0), and what to
   gap test in `gold` fails until the missing day is fetched with `make airflow-ingest-pse`.
 - **IMGW archive:** the other months are still stored and `transform` keeps using the last good
   version. The daily run retries the file until IMGW corrects it, up to the end of January of the
-  next year.
+  next year. A month whose file was never accepted has no weather.
 - **Late corrections:** scheduled silver runs start at the first day of the previous month. Older
   data, once fetched, also needs `python -m energy_lakehouse.transform manual`, and prod always
   needs `make prod-transform` ([ADR 0013](docs/adr/0013-transform-trigger.md)).
@@ -210,20 +210,22 @@ PSE day, in case ingestion missed one
   Dev raw is copied by hand to `~/backups/energy-lakehouse/`, outside the repository; the commands
   to copy and restore it are in [ADR 0003](docs/adr/0003-storage.md#amendments).
 - Airflow runs only while the laptop is on. Catchup and backfill fill gaps in PSE data
-  ([ADR 0009](docs/adr/0009-pse-backfill.md)); IMGW current-hour readings missed in the meantime
-  cannot be fetched later.
+  ([ADR 0009](docs/adr/0009-pse-backfill.md)), and the daily archive run fetches the IMGW files
+  published in the meantime.
+- Weather comes a month at a time, around the 5th working day of the next month. Just before that,
+  the newest weather is about 5 to 6 weeks old, and the wind chart ends earlier than the others.
+  Hourly readings from the IMGW API were collected on dev only from 2026-11-04 to 2026-12-29, with
+  gaps, and then stopped ([ADR 0024](docs/adr/0024-stop-imgw-current-hour.md)).
 - RCE is a stand-in: real dynamic tariffs follow TGE day-ahead prices, and costs leave out seller
   margin and distribution fees ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
-- Dev is scheduled daily in Airflow. IMGW current-hour readings from 2026-11-14 to 2026-12-28 are
-  permanently missing; the monthly archive fills in most stations.
+- Dev is scheduled daily in Airflow.
 - Prod is deployed from release tags (see Releases) and was loaded once with a 7-day window through
   `make prod-ingest` and `make prod-transform` ([ADR 0023](docs/adr/0023-prod-release.md)).
 - Failed Databricks jobs send an email on dev and prod; no failure has triggered it yet, so its
   delivery is not verified. Failed Airflow tasks (dev only, because Airflow runs dev) send an ntfy
   push if `ENERGY_LAKEHOUSE_NTFY_TOPIC` is set in `.env`; delivery was verified with a test message
   ([ADR 0020](docs/adr/0020-alerts.md), F10).
-- Next: run Airflow outside the laptop so prod can be scheduled daily; prod IMGW current-hour data,
-  which the API serves only for the current hour.
+- Next: run Airflow outside the laptop so prod can be scheduled daily.
 
 ## Data sources and terms
 

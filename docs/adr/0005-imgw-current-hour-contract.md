@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (amended 2026-12-29), amended by ADR 0008
+Accepted (amended 2026-12-29), amended by ADR 0008. Current hours are no longer collected since
+2026-12-29 (ADR 0024); the contract still describes the stored ones.
 
 ## Date
 

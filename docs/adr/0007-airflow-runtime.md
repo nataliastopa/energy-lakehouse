@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-11)
+Accepted (amended 2026-11-11). The `ingest_imgw` DAG is removed by ADR 0024.
 
 Identifiers redacted before publication (2026-11-11).
 

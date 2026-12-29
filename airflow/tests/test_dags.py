@@ -24,7 +24,9 @@ CLI = "/opt/energy-lakehouse/venv/bin/python -m energy_lakehouse.ingestion"
 TRANSFORM_CLI = "/opt/energy-lakehouse/venv/bin/python -m energy_lakehouse.transform"
 WARSAW = ZoneInfo("Europe/Warsaw")
 NTFY_TOPIC_VARIABLE = "ENERGY_LAKEHOUSE_NTFY_TOPIC"
-LOG_URL = "http://localhost:8080/dags/ingest_imgw/runs/scheduled__x/tasks/synop?try_number=2"
+LOG_URL = (
+    "http://localhost:8080/dags/ingest_imgw_archive/runs/scheduled__x/tasks/archive?try_number=2"
+)
 
 
 def get_dag(dag_id: str) -> DAG:
@@ -53,9 +55,9 @@ def render(dag_id: str, task_id: str, data_interval_end: datetime) -> str:
 
 
 class TestDagBag(unittest.TestCase):
-    def test_loads_four_dags_without_import_errors(self):
+    def test_loads_three_dags_without_import_errors(self):
         assert BAG.import_errors == {}
-        assert set(BAG.dag_ids) == {"ingest_pse", "ingest_imgw", "ingest_imgw_archive", "transform"}
+        assert set(BAG.dag_ids) == {"ingest_pse", "ingest_imgw_archive", "transform"}
 
     def test_dag_id_equals_file_name(self):
         for dag_id, dag in BAG.dags.items():
@@ -64,7 +66,6 @@ class TestDagBag(unittest.TestCase):
     def test_tasks(self):
         expected = {
             "ingest_pse": {"rce_pln", "his_wlk_cal"},
-            "ingest_imgw": {"synop"},
             "ingest_imgw_archive": {"archive"},
         }
         for dag_id, task_ids in expected.items():
@@ -77,7 +78,6 @@ class TestDagBag(unittest.TestCase):
 
     def test_runs(self):
         assert get_dag("ingest_pse").catchup is True
-        assert get_dag("ingest_imgw").catchup is False
         assert get_dag("ingest_imgw_archive").catchup is False
         assert get_dag("transform").catchup is False
         for dag_id, dag in BAG.dags.items():
@@ -97,7 +97,6 @@ class TestDagBag(unittest.TestCase):
             "silver_energy_price",
             "his_wlk_cal",
             "silver_grid_generation",
-            "synop",
             "synop_archive",
             "silver_weather",
             "gold",
@@ -119,7 +118,6 @@ class TestSchedules(unittest.TestCase):
     def test_timetables(self):
         expected = {
             "ingest_pse": ("0 16 * * *", "Europe/Warsaw"),
-            "ingest_imgw": ("*/15 * * * *", "UTC"),
             "ingest_imgw_archive": ("0 16 * * *", "Europe/Warsaw"),
             "transform": ("30 16 * * *", "Europe/Warsaw"),
         }
@@ -149,17 +147,6 @@ class TestSchedules(unittest.TestCase):
         ]
         for earliest, expected in cases:
             assert next_run_end("transform", earliest) == expected
-
-    def test_imgw_runs_every_quarter_hour_in_utc_across_dst(self):
-        earliest = datetime(2026, 10, 25, 0, 50, tzinfo=UTC)
-        first = next_run_end("ingest_imgw", earliest)
-        second = next_run_end("ingest_imgw", first + timedelta(seconds=1))
-        third = next_run_end("ingest_imgw", second + timedelta(seconds=1))
-        assert [first, second, third] == [
-            datetime(2026, 10, 25, 1, 0, tzinfo=UTC),
-            datetime(2026, 10, 25, 1, 15, tzinfo=UTC),
-            datetime(2026, 10, 25, 1, 30, tzinfo=UTC),
-        ]
 
 
 class TestCommands(unittest.TestCase):
@@ -193,7 +180,6 @@ class TestCommands(unittest.TestCase):
         expected = {
             "rce_pln": "pse rce-pln",
             "his_wlk_cal": "pse his-wlk-cal",
-            "synop": "imgw synop",
             "synop_archive": "imgw synop_archive",
         }
         for task_id, report in expected.items():
@@ -214,12 +200,9 @@ class TestCommands(unittest.TestCase):
         )
 
     def test_transform_rejects_naive_time(self):
-        for task_id in ("check_ingest", "synop"):
+        for task_id in ("check_ingest", "synop_archive"):
             with self.subTest(task_id), self.assertRaisesRegex(ValueError, "timezone-aware"):
                 render("transform", task_id, datetime(2026, 11, 6, 15, 30))  # noqa: DTZ001
-
-    def test_imgw_takes_no_time_argument(self):
-        assert get_dag("ingest_imgw").get_task("synop").python_callable() == f"{CLI} imgw"
 
 
 class TestDefaultArgs(unittest.TestCase):
@@ -232,17 +215,8 @@ class TestDefaultArgs(unittest.TestCase):
                 assert task.max_retry_delay == timedelta(minutes=30)
                 assert task.execution_timeout == timedelta(minutes=20)
 
-    def test_imgw_fits_in_its_quarter_hour(self):
-        task = get_dag("ingest_imgw").get_task("synop")
-        assert task.retries == 1
-        assert task.retry_delay == timedelta(minutes=2)
-        assert task.execution_timeout == timedelta(minutes=3)
-        # Two attempts plus the longest first retry delay (backoff adds up to one more delay).
-        worst_case = 2 * task.execution_timeout + 2 * task.retry_delay
-        assert worst_case < timedelta(minutes=15)
-
     def test_failure_callback_logs_only_run_identity(self):
-        task = get_dag("ingest_imgw").get_task("synop")
+        task = get_dag("ingest_imgw_archive").get_task("archive")
         callbacks = task.on_failure_callback
         assert isinstance(callbacks, list)
         assert len(callbacks) == 1
@@ -255,7 +229,7 @@ class TestDefaultArgs(unittest.TestCase):
         post.assert_not_called()
         assert len(logs.records) == 1
         assert logs.records[0].getMessage() == (
-            "task failed: dag_id=ingest_imgw task_id=synop run_id=scheduled__x"
+            "task failed: dag_id=ingest_imgw_archive task_id=archive run_id=scheduled__x"
         )
         for dag in BAG.dags.values():
             for other in dag.tasks:
@@ -264,12 +238,16 @@ class TestDefaultArgs(unittest.TestCase):
 
 def failed_ti(**fields: object) -> SimpleNamespace:
     return SimpleNamespace(
-        dag_id="ingest_imgw", task_id="synop", run_id="scheduled__x", try_number=2, **fields
+        dag_id="ingest_imgw_archive",
+        task_id="archive",
+        run_id="scheduled__x",
+        try_number=2,
+        **fields,
     )
 
 
 def run_failure_callback(ti: SimpleNamespace, topic: str, post: mock.Mock) -> None:
-    callback = get_dag("ingest_imgw").get_task("synop").on_failure_callback[0]
+    callback = get_dag("ingest_imgw_archive").get_task("archive").on_failure_callback[0]
     with (
         mock.patch.dict(os.environ, {NTFY_TOPIC_VARIABLE: topic}),
         mock.patch("requests.post", post),
@@ -284,8 +262,8 @@ class TestFailureAlert(unittest.TestCase):
         post.assert_called_once_with(
             "https://ntfy.sh/alerts-x1",
             data=(
-                "dag_id=ingest_imgw\n"
-                "task_id=synop\n"
+                "dag_id=ingest_imgw_archive\n"
+                "task_id=archive\n"
                 "run_id=scheduled__x\n"
                 "try_number=2\n"
                 f"log_url={LOG_URL}"
@@ -299,7 +277,7 @@ class TestFailureAlert(unittest.TestCase):
         post = mock.Mock()
         run_failure_callback(failed_ti(), "alerts-x1", post)
         assert post.call_args.kwargs["data"] == (
-            b"dag_id=ingest_imgw\ntask_id=synop\nrun_id=scheduled__x\ntry_number=2"
+            b"dag_id=ingest_imgw_archive\ntask_id=archive\nrun_id=scheduled__x\ntry_number=2"
         )
 
     def test_empty_topic_sends_nothing(self):

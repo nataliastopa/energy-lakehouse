@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-12-29)
+Accepted (amended 2026-12-29). Bronze `synop` no longer runs daily (ADR 0024).
 
 ## Date
 
