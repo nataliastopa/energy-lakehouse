@@ -144,9 +144,10 @@ flowchart LR
   credentials
   ([ADR 0004](docs/adr/0004-terraform-state-and-ci.md),
   [ADR 0010](docs/adr/0010-spark-runtime-and-local-tests.md)).
-- **dbt data tests and unit tests.** 89 data tests and 4 unit tests, among them the cheapest-window
-  logic on fixed 92- and 100-period days, run in every gold build; seeds carry the statutory source
-  of each tariff value ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
+- **dbt data tests and unit tests.** 89 data tests and 8 unit tests, among them the cheapest-window
+  logic on fixed 92- and 100-period days and hand-calculated gross prices and savings, run in every
+  gold build; seeds carry the statutory source of each tariff value
+  ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
 
 ## How to run
 

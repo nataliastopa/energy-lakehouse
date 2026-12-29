@@ -601,3 +601,177 @@ unit_tests:
         - {business_date: "2026-04-05", hour_count: 23, has_full_hour_coverage: false}
         - {business_date: "2026-04-06", hour_count: 24, has_full_hour_coverage: true}
         - {business_date: "2026-10-25", hour_count: 24, has_full_hour_coverage: false}
+
+  - name: test_mart_shift_savings_hand_calculated
+    description: >
+      Costs worked out by hand as 0.8 kWh * the sum of 4 prices / 4; a 50-minute cycle needs 4
+      periods and starts at 19:15. On 2026-04-15: 0.8 * 2.60 / 4 = 0.52, less 0.12 in the cheapest
+      window, saves 0.40. On 2026-04-16 the prices sum to -0.30, so the cost is -0.06, and less
+      -0.20 it saves 0.14. The periods just before and after the default window cost 9 PLN/kWh, so a
+      shifted window shows.
+    model: mart_shift_savings
+    given:
+      - input: ref('appliances')
+        format: sql
+        rows: |
+          select
+              'test_appliance' as appliance,
+              cast(0.800 as decimal(6, 3)) as energy_kwh_per_cycle,
+              50 as cycle_minutes,
+              '19:15' as default_start_local
+      - input: ref('mart_cheapest_windows')
+        format: sql
+        rows: |
+          select
+              date(window_start_local) as business_date,
+              'test_appliance' as appliance,
+              window_start_utc,
+              window_start_local,
+              cast(energy_cost_pln as decimal(18, 6)) as energy_cost_pln
+          from values
+              (timestamp '2026-04-15 11:00:00+00:00', timestamp_ntz '2026-04-15 13:00:00', 0.12),
+              (timestamp '2026-04-16 11:00:00+00:00', timestamp_ntz '2026-04-16 13:00:00', -0.20)
+              as windows (window_start_utc, window_start_local, energy_cost_pln)
+      - input: ref('fct_energy_price')
+        format: sql
+        rows: |
+          select
+              period_start_utc,
+              date(period_start_local) as business_date,
+              period_start_local,
+              cast(energy_price_gross_pln_per_kwh as decimal(20, 10))
+                  as energy_price_gross_pln_per_kwh
+          from values
+              (timestamp '2026-04-15 17:00:00+00:00', timestamp_ntz '2026-04-15 19:00:00', 9),
+              (timestamp '2026-04-15 17:15:00+00:00', timestamp_ntz '2026-04-15 19:15:00', 0.50),
+              (timestamp '2026-04-15 17:30:00+00:00', timestamp_ntz '2026-04-15 19:30:00', 0.60),
+              (timestamp '2026-04-15 17:45:00+00:00', timestamp_ntz '2026-04-15 19:45:00', 0.70),
+              (timestamp '2026-04-15 18:00:00+00:00', timestamp_ntz '2026-04-15 20:00:00', 0.80),
+              (timestamp '2026-04-15 18:15:00+00:00', timestamp_ntz '2026-04-15 20:15:00', 9),
+              (timestamp '2026-04-16 17:00:00+00:00', timestamp_ntz '2026-04-16 19:00:00', 9),
+              (timestamp '2026-04-16 17:15:00+00:00', timestamp_ntz '2026-04-16 19:15:00', 0.10),
+              (timestamp '2026-04-16 17:30:00+00:00', timestamp_ntz '2026-04-16 19:30:00', -0.30),
+              (timestamp '2026-04-16 17:45:00+00:00', timestamp_ntz '2026-04-16 19:45:00', -0.20),
+              (timestamp '2026-04-16 18:00:00+00:00', timestamp_ntz '2026-04-16 20:00:00', 0.10),
+              (timestamp '2026-04-16 18:15:00+00:00', timestamp_ntz '2026-04-16 20:15:00', 9)
+              as prices (
+                  period_start_utc, period_start_local, energy_price_gross_pln_per_kwh
+              )
+    expect:
+      format: sql
+      rows: |
+        select
+            business_date,
+            'test_appliance' as appliance,
+            default_start_utc,
+            default_start_local,
+            cast(default_energy_cost_pln as decimal(18, 6)) as default_energy_cost_pln,
+            cheapest_start_utc,
+            cheapest_start_local,
+            cast(cheapest_energy_cost_pln as decimal(18, 6)) as cheapest_energy_cost_pln,
+            cast(savings_pln as decimal(19, 6)) as savings_pln
+        from values
+            (
+                date '2026-04-15',
+                timestamp '2026-04-15 17:15:00+00:00', timestamp_ntz '2026-04-15 19:15:00', 0.52,
+                timestamp '2026-04-15 11:00:00+00:00', timestamp_ntz '2026-04-15 13:00:00', 0.12,
+                0.40
+            ),
+            (
+                date '2026-04-16',
+                timestamp '2026-04-16 17:15:00+00:00', timestamp_ntz '2026-04-16 19:15:00', -0.06,
+                timestamp '2026-04-16 11:00:00+00:00', timestamp_ntz '2026-04-16 13:00:00', -0.20,
+                0.14
+            )
+            as expected (
+                business_date, default_start_utc, default_start_local, default_energy_cost_pln,
+                cheapest_start_utc, cheapest_start_local, cheapest_energy_cost_pln, savings_pln
+            )
+
+  - name: test_mart_shift_savings_default_start_on_dst_days
+    description: >
+      19:00 local is 17:00 UTC on 2026-03-29 and 18:00 UTC on 2026-10-25. By hand: 0.8 * 2.00 / 4 =
+      0.40, less 0.10, saves 0.30; 0.8 * 1.20 / 4 = 0.24, less 0.04, saves 0.20. The 9 PLN/kWh
+      periods are where the window would start if 19 hours were counted from local midnight.
+    model: mart_shift_savings
+    given:
+      - input: ref('appliances')
+        format: sql
+        rows: |
+          select
+              'test_appliance' as appliance,
+              cast(0.800 as decimal(6, 3)) as energy_kwh_per_cycle,
+              50 as cycle_minutes,
+              '19:00' as default_start_local
+      - input: ref('mart_cheapest_windows')
+        format: sql
+        rows: |
+          select
+              date(window_start_local) as business_date,
+              'test_appliance' as appliance,
+              window_start_utc,
+              window_start_local,
+              cast(energy_cost_pln as decimal(18, 6)) as energy_cost_pln
+          from values
+              (timestamp '2026-03-29 11:00:00+00:00', timestamp_ntz '2026-03-29 13:00:00', 0.10),
+              (timestamp '2026-10-25 12:00:00+00:00', timestamp_ntz '2026-10-25 13:00:00', 0.04)
+              as windows (window_start_utc, window_start_local, energy_cost_pln)
+      - input: ref('fct_energy_price')
+        format: sql
+        rows: |
+          select
+              period_start_utc,
+              date(period_start_local) as business_date,
+              period_start_local,
+              cast(energy_price_gross_pln_per_kwh as decimal(20, 10))
+                  as energy_price_gross_pln_per_kwh
+          from values
+              (timestamp '2026-03-29 17:00:00+00:00', timestamp_ntz '2026-03-29 19:00:00', 0.20),
+              (timestamp '2026-03-29 17:15:00+00:00', timestamp_ntz '2026-03-29 19:15:00', 0.40),
+              (timestamp '2026-03-29 17:30:00+00:00', timestamp_ntz '2026-03-29 19:30:00', 0.60),
+              (timestamp '2026-03-29 17:45:00+00:00', timestamp_ntz '2026-03-29 19:45:00', 0.80),
+              (timestamp '2026-03-29 18:00:00+00:00', timestamp_ntz '2026-03-29 20:00:00', 9),
+              (timestamp '2026-03-29 18:15:00+00:00', timestamp_ntz '2026-03-29 20:15:00', 9),
+              (timestamp '2026-03-29 18:30:00+00:00', timestamp_ntz '2026-03-29 20:30:00', 9),
+              (timestamp '2026-03-29 18:45:00+00:00', timestamp_ntz '2026-03-29 20:45:00', 9),
+              (timestamp '2026-10-25 17:00:00+00:00', timestamp_ntz '2026-10-25 18:00:00', 9),
+              (timestamp '2026-10-25 17:15:00+00:00', timestamp_ntz '2026-10-25 18:15:00', 9),
+              (timestamp '2026-10-25 17:30:00+00:00', timestamp_ntz '2026-10-25 18:30:00', 9),
+              (timestamp '2026-10-25 17:45:00+00:00', timestamp_ntz '2026-10-25 18:45:00', 9),
+              (timestamp '2026-10-25 18:00:00+00:00', timestamp_ntz '2026-10-25 19:00:00', 0.10),
+              (timestamp '2026-10-25 18:15:00+00:00', timestamp_ntz '2026-10-25 19:15:00', 0.20),
+              (timestamp '2026-10-25 18:30:00+00:00', timestamp_ntz '2026-10-25 19:30:00', 0.30),
+              (timestamp '2026-10-25 18:45:00+00:00', timestamp_ntz '2026-10-25 19:45:00', 0.60)
+              as prices (
+                  period_start_utc, period_start_local, energy_price_gross_pln_per_kwh
+              )
+    expect:
+      format: sql
+      rows: |
+        select
+            business_date,
+            'test_appliance' as appliance,
+            default_start_utc,
+            default_start_local,
+            cast(default_energy_cost_pln as decimal(18, 6)) as default_energy_cost_pln,
+            cheapest_start_utc,
+            cheapest_start_local,
+            cast(cheapest_energy_cost_pln as decimal(18, 6)) as cheapest_energy_cost_pln,
+            cast(savings_pln as decimal(19, 6)) as savings_pln
+        from values
+            (
+                date '2026-03-29',
+                timestamp '2026-03-29 17:00:00+00:00', timestamp_ntz '2026-03-29 19:00:00', 0.40,
+                timestamp '2026-03-29 11:00:00+00:00', timestamp_ntz '2026-03-29 13:00:00', 0.10,
+                0.30
+            ),
+            (
+                date '2026-10-25',
+                timestamp '2026-10-25 18:00:00+00:00', timestamp_ntz '2026-10-25 19:00:00', 0.24,
+                timestamp '2026-10-25 12:00:00+00:00', timestamp_ntz '2026-10-25 13:00:00', 0.04,
+                0.20
+            )
+            as expected (
+                business_date, default_start_utc, default_start_local, default_energy_cost_pln,
+                cheapest_start_utc, cheapest_start_local, cheapest_energy_cost_pln, savings_pln
+            )

@@ -57,7 +57,7 @@ energy-lakehouse/
 │   │   ├── intermediate/             # (planned) int_*.sql, _intermediate__models.yml
 │   │   └── marts/                    # tables (ADR 0016)
 │   │       ├── core/                 # fct_energy_price.sql, fct_grid_generation.sql,
-│   │       │                         # _core__models.yml
+│   │       │                         # _core__models.yml (with unit tests)
 │   │       └── analytics/            # mart_cheapest_windows.sql, mart_shift_savings.sql,
 │   │                                 # mart_price_vs_renewables.sql, mart_weather_vs_generation.sql,
 │   │                                 # _analytics__models.yml (with unit tests)
