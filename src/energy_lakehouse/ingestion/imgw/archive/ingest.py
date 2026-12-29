@@ -6,7 +6,9 @@ from http import HTTPStatus
 from energy_lakehouse.errors import (
     EnergyLakehouseError,
     ScheduledFilesFailedError,
+    SourceIncompleteError,
     SourceRequestError,
+    SourceSchemaError,
 )
 from energy_lakehouse.ingestion.http import HttpClient
 from energy_lakehouse.ingestion.imgw.archive.catalog import ArchiveFile, MonthlyFile
@@ -34,11 +36,38 @@ class ScheduledArchiveResult:
     tolerated_missing: tuple[MonthlyFile, ...]
 
 
+def _describe_next_step(run: RawRun, file: ArchiveFile) -> str:
+    if isinstance(file, MonthlyFile):
+        # list_scheduled_months covers the year of the previous month, so January is the last
+        # month that retries it.
+        # Only dev has a schedule (ADR 0023).
+        retrier = (
+            "'make prod-ingest' with a current RUN_TIME"
+            if run.environment == "prod"
+            else "the scheduled imgw-archive run"
+        )
+        retry = (
+            f"{retrier} retries this file until {file.year + 1}-01-31, later only 'python -m "
+            f"energy_lakehouse.ingestion imgw-archive month {file.year}-{file.month:02d}' does"
+        )
+    else:
+        retry = "then run the same command again"
+    return (
+        f"Nothing was stored. Next step: wait for IMGW to correct the file; {retry}. Until then "
+        "silver keeps the previous version, if there was one. If the error does not go "
+        "away, IMGW may have changed the format: check ingestion/imgw/archive/contract.py."
+    )
+
+
 def ingest_archive_file(
     http: HttpClient, files: FilesClient, run: RawRun, file: ArchiveFile
 ) -> tuple[str, ...]:
     # fetch_archive_file validates before it returns, so a failure leaves the volume untouched.
-    result = fetch_archive_file(http, file)
+    try:
+        result = fetch_archive_file(http, file)
+    except (SourceSchemaError, SourceIncompleteError) as err:
+        msg = f"IMGW archive {file.stem}.zip: {err}. {_describe_next_step(run, file)}"
+        raise type(err)(msg) from err
     partition = archive_version_partition(file.stem, result.last_modified_utc, result.sha256)
     location = RawLocation(run.environment, SOURCE, REPORT, partition, run.run_id)
     # A version stored once is not stored again, so a re-run without an IMGW change writes

@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import date
 from pathlib import Path
 from uuid import UUID
@@ -8,9 +9,11 @@ import pytest
 from energy_lakehouse.errors import SourceIncompleteError, SourceSchemaError
 from energy_lakehouse.ingestion.http import HttpClient
 from energy_lakehouse.ingestion.pse.client import build_report_url
-from energy_lakehouse.ingestion.pse.ingest import ingest_business_date
+from energy_lakehouse.ingestion.pse.ingest import REPORTS, ingest_business_date
 from energy_lakehouse.ingestion.pse.models import HisWlkCalRow, RcePlnRow
+from energy_lakehouse.ingestion.pse.schedule import compute_business_date
 from energy_lakehouse.ingestion.storage import RawRun
+from energy_lakehouse.timeutils import parse_iso_utc_datetime
 
 PSE_FIXTURES = Path(__file__).parents[3] / "fixtures" / "pse"
 PAGE_1 = (PSE_FIXTURES / "rce-pln_2026-10-14_2026-10-15_page1.json").read_bytes()
@@ -86,3 +89,59 @@ def test_runs_with_different_run_ids_do_not_collide(http, session, files) -> Non
 
     assert set(first).isdisjoint(second)
     assert len(files.files) == 4
+
+
+@pytest.mark.parametrize(
+    ("report", "row_model"), [("rce-pln", RcePlnRow), ("his-wlk-cal", HisWlkCalRow)]
+)
+def test_bad_record_names_itself_and_a_rerun_after_the_fix_stores_the_day(
+    http, session, files, report, row_model
+) -> None:
+    business_date = date(2026, 10, 15)
+    body = read_fixture(f"{report}_2026-10-15.json")
+    payload = json.loads(body)
+    payload["value"][40]["publication_ts_utc"] = "2026-10-14 11:43:14"
+    session.add(build_report_url(row_model, business_date), json.dumps(payload).encode(), body)
+
+    with pytest.raises(SourceSchemaError) as excinfo:
+        ingest_business_date(http, files, RawRun("dev", RUN_ID), report, business_date)
+
+    message = str(excinfo.value)
+    for part in (report, "2026-10-15", "row 40", "publication_ts_utc", "'2026-10-14 11:43:14'"):
+        assert part in message
+    assert files.files == {}
+
+    ingest_business_date(http, files, RawRun("dev", OTHER_RUN_ID), report, business_date)
+
+    expected_dir = run_dir(report, "2026-10-15", OTHER_RUN_ID)
+    assert files.files == {f"{expected_dir}/page-1.json": body, f"{expected_dir}/_SUCCESS": b""}
+
+
+@pytest.mark.parametrize("report", ["rce-pln", "his-wlk-cal"])
+@pytest.mark.parametrize(
+    "business_date",
+    [
+        date(2026, 10, 15),
+        # The run date is the day before or after, so the neighbours put it on the DST day itself.
+        *(date(2026, 3, day) for day in (28, 29, 30)),
+        *(date(2026, 10, day) for day in (24, 25, 26)),
+        date(2026, 12, 31),
+        date(2027, 1, 1),
+    ],
+    ids=str,
+)
+def test_next_step_fetches_the_rejected_business_date(
+    http, session, files, report, business_date
+) -> None:
+    session.add(build_report_url(REPORTS[report], business_date), *[b'{"value":[]}'] * 2)
+
+    for environment, target in (("dev", "airflow-ingest-pse"), ("prod", "prod-ingest")):
+        with pytest.raises(SourceIncompleteError) as excinfo:
+            ingest_business_date(http, files, RawRun(environment, RUN_ID), report, business_date)
+
+        command = re.search(r"'make (\S+) RUN_TIME=(\S+)'", str(excinfo.value))
+        assert command is not None
+        assert command[1] == target
+        assert command[2].endswith("T15:00:00Z")
+        assert compute_business_date(report, parse_iso_utc_datetime(command[2])) == business_date
+    assert files.files == {}

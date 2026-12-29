@@ -182,6 +182,26 @@ tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills P
 `make airflow-ingest-pse RUN_TIME=2026-11-08T15:00:00Z` ingests one PSE run time before the DAG `start_date`, which a backfill skips.
 `make prod-ingest RUN_TIME=...` and `make prod-transform RUN_TIME=...` run prod by hand from a release tag ([ADR 0023](docs/adr/0023-prod-release.md)).
 
+## When source data is bad
+
+Ingestion checks a PSE day or an IMGW archive file against everything silver needs. One bad record
+rejects the whole day or file: nothing goes to raw, the task fails after its retries and sends the
+ntfy push. The log says what is wrong and where (rows count from 0), and what to do next.
+
+- **PSE:** `check_ingest` stops that day's `transform`. Later runs refresh the data again, but the
+  gap test in `gold` fails until the missing day is fetched with `make airflow-ingest-pse`.
+- **IMGW archive:** the other months are still stored and `transform` keeps using the last good
+  version. The daily run retries the file until IMGW corrects it, up to the end of January of the
+  next year.
+- **Late corrections:** scheduled silver runs start at the first day of the previous month. Older
+  data, once fetched, also needs `python -m energy_lakehouse.transform manual`, and prod always
+  needs `make prod-transform` ([ADR 0013](docs/adr/0013-transform-trigger.md)).
+
+Silver stays the second line of defence: it fails on an invalid value and quarantines an incomplete
+PSE day, in case ingestion missed one
+([ADR 0006](docs/adr/0006-imgw-archive-versions.md#amendments),
+[ADR 0014](docs/adr/0014-silver-energy-price.md#amendments)).
+
 ## Known limitations and next steps
 
 - Databricks Free Edition: serverless only, a daily compute quota (backfills run in batches),

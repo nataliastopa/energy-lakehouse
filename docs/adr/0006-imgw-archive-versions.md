@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-12-29)
 
 ## Date
 
@@ -293,3 +293,22 @@ layout (I2). That rule belongs in the silver ADR.
 - Silver must not use `last_modified` as a publication date: it is the server file time, which
   can be earlier than the time the file became available (F24, I1).
 - The terms-of-use question in the fixtures README (high-value data) is unchanged by this ADR.
+
+## Amendments
+
+### 2026-12-29: ingestion rejects what silver would fail on
+
+`check_rows` checked the field count and the identity of the rows, but not the values. A bad value
+would have been stored and would have failed `silver_weather` for every station on each run, for as
+long as the month is in the range. Local runs on edited fixture rows confirmed it; none of the 14
+stored versions has such a row (557,501 rows). This replaces the "Left to silver" list of decision 4
+for the values, the statuses and the duplicates; missing hours and stations stay allowed.
+
+- `check_rows` now applies the rules of silver (ADR 0021) to NSP, POST, the hour, TEMP, FWR, NOG
+  and their statuses, and rejects a repeated station and hour, line ends other than CRLF,
+  and a quote or a backslash inside a value, which Spark and the `csv` module read differently.
+- A rejected version is not stored, so silver keeps the last good one. The scheduled run retries
+  the file until the end of January of the next year (ADR 0007, decision 5); the error says so.
+- The rules are written twice, because the Airflow image has no PySpark. A test feeds one
+  list of bad records to both; a new rule in silver needs a new case there.
+- Rejected: skipping single rows with a warning, which is easy to miss.

@@ -164,3 +164,15 @@ def test_client_error_on_later_page_raises(http, session) -> None:
 
     with pytest.raises(SourceRequestError, match="404"):
         fetch_pages(http, RANGE_URL, RcePlnRow)
+
+
+@pytest.mark.parametrize("empty_page", [1, 2])
+def test_empty_page_raises_even_when_the_day_is_complete(http, session, empty_page) -> None:
+    business_date = date(2026, 10, 15)
+    full, empty = read_fixture("rce-pln_2026-10-15.json"), b'{"value":[]}'
+    first, second = (empty, full) if empty_page == 1 else (full, empty)
+    session.add(build_report_url(RcePlnRow, business_date), with_next_link(first, NEXT_LINK))
+    session.add(NEXT_LINK, second)
+
+    with pytest.raises(SourceIncompleteError, match=rf"page {empty_page}\b"):
+        fetch_business_date(http, RcePlnRow, business_date)

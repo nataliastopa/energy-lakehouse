@@ -1,5 +1,7 @@
+import io
 import json
 import re
+import zipfile
 from datetime import date
 from pathlib import Path
 from uuid import UUID
@@ -133,6 +135,7 @@ def test_project_error_returns_one_with_one_line_message(http, session, files, c
     assert stderr.endswith("\n")
     assert stderr.count("\n") == 1
     assert "row 0" in stderr
+    assert "make prod-ingest RUN_TIME=2026-10-14T15:00:00Z" in stderr
     assert files.calls == []
 
 
@@ -195,6 +198,29 @@ def test_imgw_archive_station_year_stores_zip_under_settings_environment(
     assert UUID(match["run_id"]).version == 4
     assert files.files[zip_paths[0]] == ARCHIVE_BODY
     assert zip_paths[0].replace("2025_295_s.zip", "_SUCCESS") in files.files
+
+
+def test_imgw_archive_bad_record_returns_one_with_one_line_message(
+    http, session, files, capsys
+) -> None:
+    with zipfile.ZipFile(io.BytesIO(ARCHIVE_BODY)) as archive:
+        (member,) = archive.namelist()
+        first_line = archive.read(member).splitlines(keepends=True)[0]
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(member, first_line.replace(b'"01","01","00"', b'"01","01","24"', 1))
+    body = buffer.getvalue()
+    session.add_response(ARCHIVE_URL, body, {**ARCHIVE_HEADERS, "content-length": str(len(body))})
+
+    assert main(["imgw-archive", "station-year", "2025", "295"], files=files, http=http) == 1
+
+    stderr = capsys.readouterr().err
+    assert stderr.startswith("error: ")
+    assert stderr.endswith("\n")
+    assert stderr.count("\n") == 1
+    for part in ("2025_295_s.zip", "row 0", "GG", "01 01 24", "run the same command again"):
+        assert part in stderr
+    assert files.calls == []
 
 
 def test_imgw_archive_month_requests_the_monthly_file(http, session, files, capsys) -> None:

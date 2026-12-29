@@ -115,7 +115,7 @@ energy-lakehouse/
 │   │       ├── ingest.py             # fetch and validate the current hour, then store it
 │   │       └── archive/
 │   │           ├── catalog.py        # monthly and station-year files, their names and URLs (ADR 0006)
-│   │           ├── contract.py       # last-modified, content-length, zip, encoding, columns, identity
+│   │           ├── contract.py       # last-modified, content-length, zip, encoding, columns, identity, values
 │   │           ├── client.py         # fetch one archive file, keep the raw body and its version
 │   │           ├── ingest.py         # fetch and validate one file, store it unless the version exists;
 │   │           │                     # a scheduled run over every expected month

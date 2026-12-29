@@ -1,5 +1,8 @@
+import io
 import logging
-from datetime import UTC, datetime
+import re
+import zipfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -7,6 +10,7 @@ import pytest
 
 from energy_lakehouse.errors import (
     ScheduledFilesFailedError,
+    SourceIncompleteError,
     SourceRequestError,
     SourceSchemaError,
     SourceUnavailableError,
@@ -21,6 +25,7 @@ from energy_lakehouse.ingestion.imgw.archive.ingest import (
     ingest_archive_file,
     ingest_scheduled_months,
 )
+from energy_lakehouse.ingestion.imgw.archive.schedule import list_scheduled_months
 from energy_lakehouse.ingestion.storage import RawRun
 
 FIXTURES = Path(__file__).parents[4] / "fixtures" / "imgw"
@@ -272,3 +277,111 @@ def test_scheduled_unexpected_error_propagates_at_once(http, session, files) -> 
         ingest_scheduled_months(http, files, RawRun("dev", RUN_ID), JANUARY_2027)
 
     assert len(session.urls) == 1
+
+
+def first_lines(body: bytes, count: int) -> list[bytes]:
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        return archive.read(archive.namelist()[0]).splitlines(keepends=True)[:count]
+
+
+def serve_lines(session, file, lines: list[bytes], last_modified: str) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(file.member_name, b"".join(lines))
+    body = buffer.getvalue()
+    headers = {"last-modified": last_modified, "content-length": str(len(body))}
+    session.add_response(build_archive_url(file), body, headers)
+    return body
+
+
+def with_bad_station(lines: list[bytes], index: int) -> list[bytes]:
+    # One digit short, so the row has no station number.
+    code = lines[index][:11]
+    return [*lines[:index], lines[index].replace(code, code[:9] + b'"', 1), *lines[index + 1 :]]
+
+
+FIXED_LAST_MODIFIED = "Wed, 18 Feb 2026 07:52:42 GMT"
+
+
+def test_bad_record_names_itself_and_a_rerun_after_the_fix_stores_the_file(
+    http, session, files
+) -> None:
+    lines = first_lines(YEARLY, 3)
+    serve_lines(session, YEARLY_FILE, with_bad_station(lines, 1), YEARLY_HEADERS["last-modified"])
+    fixed = serve_lines(session, YEARLY_FILE, lines, FIXED_LAST_MODIFIED)
+
+    with pytest.raises(SourceSchemaError) as excinfo:
+        ingest_archive_file(http, files, RawRun("dev", RUN_ID), YEARLY_FILE)
+
+    message = str(excinfo.value)
+    for part in ("2025_295_s.zip", "row 1 ", "NSP", "'35323029'", "run the same command again"):
+        assert part in message
+    # No scheduled run fetches station-year files.
+    assert "scheduled" not in message
+    assert files.files == {}
+
+    paths = ingest_archive_file(http, files, RawRun("dev", OTHER_RUN_ID), YEARLY_FILE)
+
+    assert files.files == {paths[0]: fixed, paths[1]: b""}
+
+
+def test_repeated_hour_stores_nothing(http, session, files) -> None:
+    lines = first_lines(YEARLY, 3)
+    serve_lines(session, YEARLY_FILE, [*lines, lines[0]], YEARLY_HEADERS["last-modified"])
+
+    with pytest.raises(SourceIncompleteError, match="row 3 repeats station 295"):
+        ingest_archive_file(http, files, RawRun("dev", RUN_ID), YEARLY_FILE)
+
+    assert files.files == {}
+
+
+def test_monthly_next_step_names_the_last_scheduled_retry(http, session, files) -> None:
+    lines = with_bad_station(first_lines(MONTHLY, 3), 1)
+    serve_lines(session, MONTHLY_FILE, lines, MONTHLY_HEADERS["last-modified"])
+
+    with pytest.raises(SourceSchemaError) as excinfo:
+        ingest_archive_file(http, files, RawRun("dev", RUN_ID), MONTHLY_FILE)
+
+    until = re.search(r"scheduled .* until (\d{4}-\d{2}-\d{2})", str(excinfo.value))
+    assert until is not None
+    assert until[1] == "2027-01-31"
+    last_run = datetime.fromisoformat(f"{until[1]}T15:00:00+00:00")
+    assert MONTHLY_FILE in [month.file for month in list_scheduled_months(last_run)]
+    next_run = last_run + timedelta(days=1)
+    assert MONTHLY_FILE not in [month.file for month in list_scheduled_months(next_run)]
+    assert files.files == {}
+
+
+def test_monthly_next_step_on_prod_names_the_manual_command(http, session, files) -> None:
+    lines = with_bad_station(first_lines(MONTHLY, 3), 1)
+    serve_lines(session, MONTHLY_FILE, lines, MONTHLY_HEADERS["last-modified"])
+
+    with pytest.raises(SourceSchemaError, match="'make prod-ingest'") as excinfo:
+        ingest_archive_file(http, files, RawRun("prod", RUN_ID), MONTHLY_FILE)
+
+    # Prod has no schedule (ADR 0023).
+    assert "scheduled" not in str(excinfo.value)
+
+
+def test_scheduled_bad_month_is_stored_by_the_rerun_after_the_fix(http, session, files) -> None:
+    march = datetime(2026, 3, 5, 15, tzinfo=UTC)
+    january = MonthlyFile(2026, 1)
+    # Real February rows relabelled, because there is no January sample.
+    lines = [line.replace(b'"2026","02"', b'"2026","01"', 1) for line in first_lines(MONTHLY, 3)]
+    serve_lines(session, january, with_bad_station(lines, 1), YEARLY_HEADERS["last-modified"])
+    session.add_response(build_archive_url(MONTHLY_FILE), MONTHLY, MONTHLY_HEADERS)
+
+    with pytest.raises(ScheduledFilesFailedError) as excinfo:
+        ingest_scheduled_months(http, files, RawRun("dev", RUN_ID), march)
+
+    [(stem, err)] = excinfo.value.failures
+    assert stem == "2026_01_s"
+    assert isinstance(err, SourceSchemaError)
+    assert [path.rsplit("/", 1)[1] for path in files.files] == ["2026_02_s.zip", "_SUCCESS"]
+
+    fixed = serve_lines(session, january, lines, FIXED_LAST_MODIFIED)
+    session.add_response(build_archive_url(MONTHLY_FILE), MONTHLY, MONTHLY_HEADERS)
+    result = ingest_scheduled_months(http, files, RawRun("dev", OTHER_RUN_ID), march)
+
+    assert [path.rsplit("/", 1)[1] for path in result.stored_paths] == ["2026_01_s.zip", "_SUCCESS"]
+    assert files.files[result.stored_paths[0]] == fixed

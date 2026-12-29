@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from urllib.parse import urlsplit
 
-from energy_lakehouse.errors import SourceSchemaError
+from energy_lakehouse.errors import SourceIncompleteError, SourceSchemaError
 from energy_lakehouse.ingestion.contract import decode_json
 from energy_lakehouse.ingestion.http import HttpClient
 from energy_lakehouse.ingestion.pse.contract import (
@@ -45,7 +45,12 @@ def fetch_pages[RowT: PseRow](
         body = http.get(next_url)
         pages.append(RawPage(next_url, body))
         payload = decode_json(body, "PSE")
-        rows.extend(validate_rows(payload, row_model))
+        page_rows = validate_rows(payload, row_model)
+        # Silver rejects a page without rows, even when the other pages make a complete day.
+        if not page_rows:
+            msg = f"PSE page {len(pages)} has no rows"
+            raise SourceIncompleteError(msg)
+        rows.extend(page_rows)
         next_url = read_next_link(payload)
         if next_url is not None:
             _check_next_link(next_url, url, pages)

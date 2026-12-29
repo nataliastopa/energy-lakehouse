@@ -1,6 +1,6 @@
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -130,3 +130,19 @@ def test_dropped_and_duplicated_row_fails_completeness() -> None:
 
     with pytest.raises(SourceIncompleteError, match="duplicate dtime_utc"):
         check_completeness(rows, date(2026, 10, 15))
+
+
+# 2026-03-29 has 92 periods and 2026-10-25 has 100, so a fixed day length would miss their ends.
+@pytest.mark.parametrize("day", DAYS)
+@pytest.mark.parametrize(
+    ("index", "shift"),
+    [(40, timedelta(minutes=1)), (0, -timedelta(minutes=15)), (-1, timedelta(minutes=15))],
+    ids=["off-grid", "before-the-day", "after-the-day"],
+)
+def test_period_outside_the_grid_of_the_day_is_incomplete(day, index, shift) -> None:
+    rows = load_rows(f"rce-pln_{day}.json", RcePlnRow)
+    moved = rows[index].dtime_utc + shift
+    rows[index] = rows[index].model_copy(update={"dtime_utc": moved})
+
+    with pytest.raises(SourceIncompleteError, match=moved.isoformat().split("+")[0]):
+        check_completeness(rows, date.fromisoformat(day))

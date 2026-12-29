@@ -179,10 +179,13 @@ def test_his_wlk_cal_outside_silver_decimal_raises(field: str, literal: str, rea
 
 
 USED_FIELDS: list[tuple[str, type[PseRow], str]] = [
-    *(("rce-pln_2026-10-15.json", RcePlnRow, f) for f in ("rce_pln", "dtime_utc", "business_date")),
+    *(
+        ("rce-pln_2026-10-15.json", RcePlnRow, f)
+        for f in ("rce_pln", "dtime_utc", "business_date", "publication_ts_utc")
+    ),
     *(
         ("his-wlk-cal_2026-10-15.json", HisWlkCalRow, f)
-        for f in ("pv", "wi", "demand", "dtime_utc", "business_date")
+        for f in ("pv", "wi", "demand", "dtime_utc", "business_date", "publication_ts_utc")
     ),
 ]
 
@@ -239,3 +242,64 @@ def test_dst_suffixed_dtime_as_dtime_utc_raises() -> None:
 
     with pytest.raises(SourceSchemaError, match="invalid PSE dtime_utc"):
         validate_rows(payload, RcePlnRow)
+
+
+def test_six_digit_publication_of_older_days_passes() -> None:
+    # PSE sent 6 fraction digits up to business date 2024-10-23 (ADR 0014).
+    row = validate_rows(load_payload("rce-pln_2024-09-15.json"), RcePlnRow)[0]
+
+    assert row.publication_ts_utc == datetime(2024, 9, 14, 12, 3, 15, 483000, tzinfo=UTC)
+
+
+REPORT_FIXTURES: list[tuple[str, type[PseRow]]] = [
+    ("rce-pln_2026-10-15.json", RcePlnRow),
+    ("his-wlk-cal_2026-10-15.json", HisWlkCalRow),
+]
+
+
+@pytest.mark.parametrize(("name", "row_model"), REPORT_FIXTURES)
+@pytest.mark.parametrize(
+    ("value", "microsecond"),
+    [
+        ("2026-10-14 11:43:14.1", 100000),
+        ("2026-10-14 11:43:14.140", 140000),
+        ("2026-10-14 11:43:14.123456", 123456),
+    ],
+)
+def test_publication_with_1_to_6_fraction_digits_passes(
+    name: str, row_model: type[PseRow], value: str, microsecond: int
+) -> None:
+    payload = load_payload(name)
+    payload["value"][5]["publication_ts_utc"] = value
+
+    row = validate_rows(payload, row_model)[5]
+
+    assert row.publication_ts_utc == datetime(2026, 10, 14, 11, 43, 14, microsecond, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(("name", "row_model"), REPORT_FIXTURES)
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "",
+        "2026-10-14 11:43:14",
+        "2026-10-14 11:43:14.",
+        "2026-10-14 11:43:14.1234567",
+        "2026-10-14 1:43:14.140",
+        "2026-10-4 11:43:14.140",
+        "2026-02-30 11:43:14.140",
+        "2026-10-14 24:43:14.140",
+        "2026-10-14T11:43:14.140",
+        "2026-10-14 11:43:14.140Z",
+    ],
+)
+def test_invalid_publication_raises(name: str, row_model: type[PseRow], value: str | None) -> None:
+    payload = load_payload(name)
+    payload["value"][5]["publication_ts_utc"] = value
+
+    with pytest.raises(SourceSchemaError, match="publication_ts_utc") as excinfo:
+        validate_rows(payload, row_model)
+
+    assert "row 5" in str(excinfo.value)
+    assert repr(value) in str(excinfo.value)

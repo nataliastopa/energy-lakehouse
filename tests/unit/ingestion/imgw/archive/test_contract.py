@@ -1,4 +1,6 @@
+import csv
 import io
+import re
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -221,3 +223,117 @@ def test_monthly_file_allows_many_stations() -> None:
 
     assert len(stations) == 57
     check_rows(MONTHLY_TEXT, MONTHLY_FILE)
+
+
+# Column positions from s_t_nagłówek.csv (ADR 0021).
+COLUMNS = {"NSP": 0, "POST": 1, "ROK": 2, "MC": 3, "DZ": 4, "GG": 5, "NOG": 21, "WNOG": 22}
+COLUMNS |= {"FWR": 25, "WFWR": 26, "TEMP": 29, "WTEMP": 30}
+
+
+def read_rows(text: str, count: int | None = None) -> list[list[str]]:
+    return list(csv.reader(io.StringIO(text, newline="")))[:count]
+
+
+def dump_rows(rows: list[list[str]]) -> str:
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\r\n").writerows(rows)
+    return out.getvalue()
+
+
+def with_fields(row: list[str], fields: dict[str, str]) -> list[str]:
+    changed = list(row)
+    for name, value in fields.items():
+        changed[COLUMNS[name]] = value
+    return changed
+
+
+def yearly_with(fields: dict[str, str]) -> str:
+    first, second, third = read_rows(YEARLY_TEXT, 3)
+    return dump_rows([first, with_fields(second, fields), third])
+
+
+@pytest.mark.parametrize(
+    ("fields", "column", "value"),
+    [
+        ({"TEMP": "0.65"}, "TEMP", "'0.65'"),
+        ({"TEMP": ""}, "TEMP", "''"),
+        ({"TEMP": "5", "WTEMP": "8"}, "TEMP", "'5'"),
+        ({"TEMP": "0.6", "WTEMP": "7"}, "TEMP", "'7'"),
+        ({"TEMP": "", "WTEMP": "7"}, "TEMP", "'7'"),
+        ({"FWR": "-1"}, "FWR", "'-1'"),
+        ({"NOG": "10", "WNOG": ""}, "NOG", "'10'"),
+        ({"POST": ""}, "POST", "''"),
+        ({"NSP": "35323029"}, "NSP", "'35323029'"),
+        ({"NSP": "3532302950"}, "NSP", "'3532302950'"),
+        ({"GG": "24"}, "GG", "24"),
+        ({"GG": "1"}, "GG", "1"),
+        ({"MC": "02", "DZ": "30"}, "DZ", "02 30"),
+        ({"MC": "02", "DZ": "29"}, "DZ", "02 29"),
+    ],
+)
+def test_value_silver_would_fail_on_breaks_the_contract(fields, column, value) -> None:
+    with pytest.raises(SourceSchemaError, match=rf"row 1 .*{column}.*{re.escape(value)}"):
+        check_rows(yearly_with(fields), YEARLY_FILE)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"TEMP": "", "WTEMP": "8"},
+        {"FWR": "", "WFWR": "9"},
+        # Older files wrote a missing value as 0 with the status (UWAGA!.txt, ADR 0021).
+        {"TEMP": "0", "WTEMP": "8", "FWR": "0", "WFWR": "8", "NOG": "0", "WNOG": "8"},
+        {"NOG": "9", "WNOG": ""},
+        {"TEMP": "-12.3"},
+    ],
+)
+def test_missing_and_boundary_values_pass(fields) -> None:
+    check_rows(yearly_with(fields), YEARLY_FILE)
+
+
+def test_leap_day_passes() -> None:
+    (row,) = read_rows(YEARLY_TEXT, 1)
+
+    check_rows(
+        dump_rows([with_fields(row, {"ROK": "2024", "MC": "02", "DZ": "29"})]),
+        StationYearFile(2024, "295"),
+    )
+
+
+@pytest.mark.parametrize(("month", "day"), [("03", "30"), ("10", "26")])
+def test_warsaw_dst_days_have_24_distinct_utc_hours(month, day) -> None:
+    rows = [row for row in read_rows(YEARLY_TEXT) if row[3:5] == [month, day]]
+
+    assert [row[5] for row in rows] == [f"{hour:02d}" for hour in range(24)]
+    check_rows(dump_rows(rows), YEARLY_FILE)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    # The second NSP differs, but silver keys on its last three digits.
+    [{}, {"TEMP": "9.9"}, {"NSP": "999999600"}],
+    ids=["identical", "other-value", "same-station-number"],
+)
+def test_repeated_station_and_hour_is_incomplete(fields) -> None:
+    first, second = read_rows(MONTHLY_TEXT, 2)
+    assert first[0].endswith("600")
+    text = dump_rows([first, second, with_fields(first, fields)])
+
+    with pytest.raises(SourceIncompleteError, match=r"row 2 .*600.*2026-02-01T00:00"):
+        check_rows(text, MONTHLY_FILE)
+
+
+@pytest.mark.parametrize("count", [-1, 1], ids=["every-line", "one-line"])
+def test_lf_line_end_breaks_the_contract(count) -> None:
+    text = dump_rows(read_rows(YEARLY_TEXT, 3)).replace("\r\n", "\n", count)
+
+    with pytest.raises(SourceSchemaError, match="CRLF"):
+        check_rows(text, YEARLY_FILE)
+
+
+def test_line_break_inside_a_quoted_field_breaks_the_contract() -> None:
+    text = yearly_with({"POST": "BIAŁY\r\nSTOK"})
+    assert '"BIAŁY\r\nSTOK"' in text
+
+    with pytest.raises(SourceSchemaError, match="row 1 spans several lines"):
+        check_rows(text, YEARLY_FILE)

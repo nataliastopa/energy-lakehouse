@@ -11,6 +11,11 @@ _ISO_UTC_DATETIME = re.compile(
 )
 PERIOD_LENGTH = timedelta(minutes=15)
 DTIME_UTC_FORMAT = "%Y-%m-%d %H:%M:%S"
+# PSE sent 6 fraction digits up to business date 2024-10-23 and 3 since (ADR 0014). strptime also
+# accepts unpadded fields, so the shape is checked first.
+_PUBLICATION_TS_UTC = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{1,6}"
+)
 
 
 def count_expected_periods(business_date: date) -> int:
@@ -36,6 +41,19 @@ def parse_dtime_utc(value: str) -> datetime:
     if parsed.strftime(DTIME_UTC_FORMAT) != value:
         raise ValueError(msg)
     return parsed
+
+
+def parse_publication_ts_utc(value: str) -> datetime:
+    msg = (
+        f"invalid PSE publication_ts_utc {value!r}: expected 'YYYY-MM-DD HH:MM:SS.fff' in UTC, "
+        "with 1 to 6 fraction digits"
+    )
+    if not _PUBLICATION_TS_UTC.fullmatch(value):
+        raise ValueError(msg)
+    try:
+        return datetime.strptime(value, f"{DTIME_UTC_FORMAT}.%f").replace(tzinfo=UTC)
+    except ValueError as err:
+        raise ValueError(msg) from err
 
 
 def parse_iso_date(value: str) -> date:

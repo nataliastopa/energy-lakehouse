@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-07)
+Accepted (amended 2026-12-29)
 
 ## Date
 
@@ -221,3 +221,20 @@ Dev runs of `silver-dev` (Decision 6):
   three 100-period days and two 92-period days.
 - Checks after the full range: 876 distinct business dates, 0 quarantine rows, 0 null prices,
   minimum price -1457.59 PLN/MWh.
+
+### 2026-12-29: ingestion rejects what silver would fail on
+
+Ingestion did not check `publication_ts_utc`, which Decision 2 requires, and accepted an empty page
+next to a complete one. Raw is append-only, so such a run would have failed silver for every date
+in the range on each run. Local runs on edited fixture rows confirmed it; no stored file has such a
+record (179,052 PSE rows in dev raw).
+
+- `publication_ts_utc` is a required field of both PSE models, in the format silver parses: 1 to 6
+  fraction digits (F12). A page without rows fails the run. This applies to `his-wlk-cal` too
+  (ADR 0018).
+- A `dtime_utc` off the 15-minute grid or outside the Warsaw day fails the run. Before, ingestion
+  stored such a day and silver quarantined it with only a warning in the log.
+- The error names the report, the date and the command that fetches the day again.
+- Silver is unchanged and still fails on a bad record. A test feeds one list of bad
+  records to ingestion and to silver; a new rule in silver needs a new case there.
+- Rejected: a quarantine of single rows. A PSE day without one period is incomplete anyway.

@@ -1,11 +1,16 @@
 from collections import Counter
 from collections.abc import Sequence
-from datetime import date
+from datetime import UTC, date, datetime, time, timedelta
 
 from energy_lakehouse.errors import SourceIncompleteError, SourceSchemaError
 from energy_lakehouse.ingestion.contract import validate_items
 from energy_lakehouse.ingestion.pse.models import PseRow
-from energy_lakehouse.timeutils import count_expected_periods
+from energy_lakehouse.timeutils import (
+    PERIOD_LENGTH,
+    WARSAW,
+    compute_period_start_utc,
+    count_expected_periods,
+)
 
 
 def read_next_link(payload: object) -> str | None:
@@ -43,6 +48,18 @@ def check_completeness(rows: Sequence[PseRow], business_date: date) -> None:
         raise SourceIncompleteError(msg)
 
     expected = count_expected_periods(business_date)
+    # Silver quarantines a day with such a period, with nothing but a warning in its log.
+    day_start_utc = datetime.combine(business_date, time(0), tzinfo=WARSAW).astimezone(UTC)
+    day_length = expected * PERIOD_LENGTH
+    for dtime_utc in sorted(counts):
+        offset = compute_period_start_utc(dtime_utc) - day_start_utc
+        if not timedelta(0) <= offset < day_length or offset % PERIOD_LENGTH:
+            msg = (
+                f"PSE rows for {business_date} have dtime_utc {dtime_utc.isoformat()}, which does "
+                "not end a 15-minute period of that day"
+            )
+            raise SourceIncompleteError(msg)
+
     if len(rows) != expected:
         msg = f"PSE rows for {business_date}: expected {expected} periods, got {len(rows)}"
         raise SourceIncompleteError(msg)
