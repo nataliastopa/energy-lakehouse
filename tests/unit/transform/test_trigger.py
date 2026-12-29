@@ -1,5 +1,7 @@
 import logging
+import re
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 from databricks.sdk.errors import OperationFailed, OperationTimeout
@@ -9,6 +11,7 @@ from energy_lakehouse.errors import JobRunError
 from energy_lakehouse.transform.schedule import JobRequest
 from energy_lakehouse.transform.trigger import WAIT_TIMEOUT, run_bronze, run_gold, run_silver
 
+RESOURCES = Path(__file__).parents[3] / "resources"
 PSE = JobRequest("pse", "rce-pln", date(2026, 10, 31), date(2026, 11, 7))
 ARCHIVE = JobRequest("imgw", "synop_archive", None, None)
 IDENTITY = "run_id=7001 source=pse report=rce-pln partition=2026-10-31..2026-11-07"
@@ -51,6 +54,21 @@ def test_undated_report_passes_empty_dates(jobs) -> None:
 def test_wait_ends_before_the_airflow_execution_timeout() -> None:
     # execution_timeout in airflow/dags/ingestion_defaults.py; cancel_run needs the rest.
     assert timedelta(minutes=20) > WAIT_TIMEOUT
+
+
+def test_every_job_times_out_between_the_wait_and_the_airflow_execution_timeout() -> None:
+    limits: dict[str, list[int]] = {}
+    for path in RESOURCES.glob("*.yml"):
+        # Job keys have four spaces and the job's own settings six; a task's timeout is deeper.
+        _, _, jobs = path.read_text(encoding="utf-8").partition("\n  jobs:\n")
+        for key, settings in re.findall(r"^ {4}(\w+):\n((?: {6}.*\n|\n)+)", jobs, re.MULTILINE):
+            found = re.findall(r"^ {6}timeout_seconds: (\d+)$", settings, re.MULTILINE)
+            limits[key] = [int(value) for value in found]
+
+    assert limits.keys() == {"bronze", "silver", "gold"}
+    for values in limits.values():
+        assert len(values) == 1
+        assert WAIT_TIMEOUT < timedelta(seconds=values[0]) < timedelta(minutes=20)
 
 
 @pytest.mark.parametrize(

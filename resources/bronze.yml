@@ -2,6 +2,9 @@ resources:
   jobs:
     bronze:
       name: bronze-${bundle.target}
+      # 18 minutes, for a run whose watcher is gone: longer than WAIT_TIMEOUT in
+      # transform/trigger.py, shorter than the Airflow execution_timeout (ADR 0013).
+      timeout_seconds: 1080
       # Airflow starts and watches runs as the ingest principal. An exception to grants only in
       # Terraform: the job exists only in the bundle (ADR 0013).
       permissions:

@@ -2,6 +2,8 @@ resources:
   jobs:
     gold:
       name: gold-${bundle.target}
+      # As for bronze (ADR 0013).
+      timeout_seconds: 1080
       # Airflow starts and watches runs as the ingest principal, as for bronze and silver
       # (ADR 0013).
       permissions:

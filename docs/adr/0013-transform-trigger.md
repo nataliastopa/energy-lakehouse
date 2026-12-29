@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-12-28)
+Accepted (amended 2026-12-29)
 
 Identifiers redacted before publication (2026-11-11).
 
@@ -244,3 +244,30 @@ the older ones would never have reached silver and gold, and no test would have 
 - G7. The Airflow image needs a rebuild and the bundle a deploy before the DAG can run. Runs up to
   2026-12-31 cover the whole break; from 2027-01-01 the range starts on 2026-12-01 and November
   needs `manual`.
+
+### 2026-12-29: a time limit in Databricks
+
+The 15-minute wait of decision 1 runs on the laptop, and so does the cancel. If the laptop goes away
+during a run, nothing stops that run. The jobs had no `timeout_seconds` (0 on all six), one
+concurrent run and queueing on, so a hung run would hold back every later one: each retry would
+wait in the queue, be cancelled after 15 minutes and leave the hung run in place.
+
+- T1. `timeout_seconds: 1080` (18 minutes) on the bronze, silver and gold jobs, also for runs
+  started by hand. More than 15, so that the laptop cancels first while it is there. Less than 20,
+  the 15-minute wait plus the 5-minute `retry_delay`: a retry then queues for at most about 13
+  minutes. In that worst case about 2 minutes are left for the run itself, so it may take one more
+  retry. The longest of the 87 runs from 2026-11-07 to 2026-12-29, dev and prod, took 2 minutes;
+  the silver load of all dates (B5) took 1.3.
+- T2. No `idempotency_token`. It would only prevent a second run when the response to `run_now` is
+  lost. That run never overlaps the first one and gives the same tables (MERGE, dbt), at the cost
+  of a minute or two. A token without the try number would do harm: Databricks returns the existing
+  run for a known token, so a retry after a failure would get the failed run back.
+- T3. Not verified: a run that reaches the limit. No run has hung, and we did not hang one on
+  purpose. By the documentation Databricks sets such a run to "Timed Out"
+  (https://docs.databricks.com/aws/en/jobs/configure-job, read 2026-12-29). That state sends the
+  failure email (ADR 0020, F1), whose delivery ADR 0020 also lists as not verified.
+- T4. Not verified: whether time in the queue counts towards `timeout_seconds`. The same page does
+  not say, and no run has queued so far. If it counts, a retry that queued for long has less time
+  left to run.
+- T5. The limit works only after `databricks bundle deploy`: on dev after the merge, on prod with
+  the next release. The Airflow image needs no rebuild.
