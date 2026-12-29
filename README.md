@@ -200,9 +200,8 @@ tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills P
   delivery is not verified. Failed Airflow tasks (dev only, because Airflow runs dev) send an ntfy
   push if `ENERGY_LAKEHOUSE_NTFY_TOPIC` is set in `.env`; delivery was verified with a test message
   ([ADR 0020](docs/adr/0020-alerts.md), F10).
-- Next: verify that the IMGW archive hour is UTC once the November 2026 archive is published
-  (issue #93); run Airflow outside the laptop so prod can be scheduled daily; prod IMGW
-  current-hour data, which the API serves only for the current hour.
+- Next: run Airflow outside the laptop so prod can be scheduled daily; prod IMGW current-hour data,
+  which the API serves only for the current hour.
 
 ## Data sources and terms
 

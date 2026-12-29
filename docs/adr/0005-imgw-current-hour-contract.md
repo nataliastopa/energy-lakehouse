@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, amended by ADR 0008
+Accepted (amended 2026-12-29), amended by ADR 0008
 
 ## Date
 
@@ -56,3 +56,13 @@ Observations from a real response of `https://danepubliczne.imgw.pl/api/data/syn
 - An hour that no run fetched cannot be fetched later from this API.
 - A new number format (for example an exponent or a comma) stops ingestion until the contract is
   updated.
+
+## Amendments
+
+### 2026-12-29: archive compared with the API (#93)
+
+The November 2026 archive has the same clock as the API: temperature is equal in all 5472 pairs of
+station and hour. As the Consequences say, that alone cannot confirm UTC. The support comes from the
+hours at which the archive reports extremes and ground temperatures, which fit UTC and not a fixed
+UTC+1. The decision does not change. Details: [ADR 0021](0021-silver-weather.md), amendment
+2026-12-29.

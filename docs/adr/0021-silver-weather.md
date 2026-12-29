@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-11)
+Accepted (amended 2026-12-29)
 
 ## Date
 
@@ -307,6 +307,32 @@ The Consequence "No DAG runs `--report synop` yet" no longer holds: the `transfo
 `silver_weather` (`scheduled imgw synop <run_time> --layer silver`) after the bronze `synop` and
 `synop_archive` tasks and before `gold`, over the previous and current UTC month (ADR 0013,
 amendment 2026-11-11).
+
+### 2026-12-29: UTC hour check (#93)
+
+The query of Decision 8, run on local Spark over the dev raw files instead of dev bronze: the 96
+current-hour runs from 2026-11-04T14 to 2026-11-14T10 and the archive file `2026_11_s.zip`
+(`last_modified=20261228T082933Z`). 57 stations are in both sources.
+
+| offset_hours | pairs | equal_pairs | mean_abs_diff_c |
+| --- | --- | --- | --- |
+| -1 | 5472 | 447 | 0.62379 |
+| 0 | 5472 | 5472 | 0.00000 |
+| 1 | 5472 | 466 | 0.58715 |
+
+- Fact: `GG` and the API hour are the same clock. Every temperature pair is equal at offset 0.
+  Wind speed is equal in 5471 of 5472 pairs; the exception is station `115` USTKA at
+  2026-11-13T07, 9 m/s in the API and 10 m/s in the archive. On its own this does not show UTC,
+  contrary to the wording of Decision 8.
+- Fact: `GG` is not Warsaw civil time. In the archive files of 2026-03 and 2026-10, both DST days
+  (2026-03-29 and 2026-10-25) have the 24 hours `00` to `23`, each with the same number of rows;
+  civil time would have 23 and 25 hours. The API was compared only in November, in winter time.
+- Inference: the clock is UTC, not a fixed UTC+1. In the archive files of 2026-03, 2026-10 and
+  2026-11, `TMIN` and `TMAX` have values only at `06` and `18`, and the ground temperatures `TG05`
+  to `TG100` only at `00`, `06`, `12` and `18`, the main standard times in UTC (F5). In UTC+1 they
+  would fall at `01`, `07`, `13` and `19`.
+- No IMGW page states the time zone (F3), so the inference rests on the WMO convention. The UTC
+  reading of Decision 2 stays and no code changes.
 
 ## Sources
 

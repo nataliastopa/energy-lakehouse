@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-11)
+Accepted (amended 2026-12-29)
 
 ## Date
 
@@ -127,6 +127,12 @@ The Consequence that the dashboard does not use the new mart no longer holds.
   against `avg_wind_generation_mw` on raw values (`dashboards/README.md`). The JSON was
   re-exported into `dashboards/energy_prices.lvdash.json`, so the drift test
   (`tests/unit/test_dashboard_datasets.py`, ADR 0017) covers the new dataset.
+
+### 2026-12-29: UTC reading checked (#93)
+
+The Consequence "The UTC reading of the IMGW hour is still unverified" no longer holds: the check in
+[ADR 0021](0021-silver-weather.md), amendment 2026-12-29, supports UTC. It is still an inference,
+because IMGW does not state the time zone; if it holds, weather is not shifted against generation.
 
 ## Sources
 
