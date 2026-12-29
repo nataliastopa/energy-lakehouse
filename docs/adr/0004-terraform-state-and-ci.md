@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-12-29)
 
 Identifiers redacted before publication (2026-11-11).
 
@@ -80,3 +80,31 @@ access on the account is disabled.
   Revisit this if the environments need to be changed independently.
 - `infra/bootstrap.sh` is the only place the storage account settings are defined. It re-applies
   them on every run, so re-running it corrects manual changes made in the portal.
+
+## Amendments
+
+### 2026-12-29: DAG tests in CI
+
+- A1. The job `airflow` in `.github/workflows/ci.yml` builds the Airflow image and runs the DAG
+  tests on every pull request and every push to `main`. It holds no credentials: the values that
+  `docker-compose.yml` requires are placeholders, and the tests use no database.
+- A2. No path filter. The image and its tests depend on `airflow/`, `src/`, `docker-compose.yml`,
+  `.dockerignore`, `pyproject.toml`, `uv.lock` and `README.md` (the package build reads it), which
+  45 of the last 60 commits on `main` (up to #130) touched, so a filter would skip only about
+  25% of the runs. A workflow skipped by a path filter also leaves its required check pending,
+  which
+  [blocks the merge](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+- A3. A separate job, not steps in `checks`: it runs in parallel, so the image build does not
+  lengthen `checks`.
+- A4. DAG files and DAG tests stay outside mypy. Airflow 3.3.2 declares `skip_on_exit_code` of
+  `@task.bash` as `int`, although its documentation and operator also accept `None`, which every
+  task here uses. Checking them would need an ignore for each task and a second environment with
+  Airflow; the DAG tests check that code instead.
+- A5. Measured on 2026-12-29 in one run, the first on GitHub (#132): `airflow` took 65 s, of which
+  54 s built the image and 7 s ran the 20 tests; `checks` took 358 s in parallel.
+- A6. Estimate from that run, while the repository is private: GitHub
+  [rounds each job up to a whole minute](https://docs.github.com/en/billing/concepts/product-billing/github-actions),
+  so `airflow` adds 2 minutes to the 6 of `checks`. At the pace of November 2026 (108 runs) that is
+  216 more minutes a month, 864 in total, of the about 2,000 that the Free plan covers.
+- A7. If `airflow` takes more than 4 minutes, add an image cache or skip the job with a job-level
+  `if`, which reports success and does not block the merge; not a workflow path filter (A2).

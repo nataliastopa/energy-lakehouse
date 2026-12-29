@@ -23,7 +23,7 @@ Every unmarked entry exists in the repository today.
 energy-lakehouse/
 ├── .github/
 │   ├── workflows/
-│   │   └── ci.yml                    # pull requests and pushes to main: lint, types, tests, pre-commit hooks
+│   │   └── ci.yml                    # pull requests and pushes to main: lint, types, tests, pre-commit hooks, DAG tests
 │   ├── ISSUE_TEMPLATE/task.md        # (planned)
 │   └── pull_request_template.md      # (planned)
 ├── airflow/
@@ -517,8 +517,8 @@ Runs on every commit after `uv run pre-commit install`, and on all files in CI.
   Airflow; `airflow-down` keeps the metadata database volume. `make airflow-profile` writes the
   Databricks profile file for the scheduler; `PROFILE_ENV=prod` writes the prod profile file for
   the `prod-*` targets instead. `make airflow-test` runs the DAG tests with unittest
-  in the `airflow-dag-processor` image, which mounts no Databricks credentials; host pytest and CI
-  do not collect them.
+  in the `airflow-dag-processor` image, which mounts no Databricks credentials; host pytest does
+  not collect them, and CI runs them in the job `airflow`.
 - `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD`: an Airflow backfill of `ingest_pse`
   in the running scheduler, one run at a time, rerunning failed runs; `TO` is the day after the
   last run date ([ADR 0009](adr/0009-pse-backfill.md)). `make airflow-backfill-pse-dry-run` with
@@ -549,13 +549,21 @@ The job `checks` runs on every pull request and on every push to `main`:
 6. The `gitleaks-history` hook on the full Git history, which the checkout fetches with
    `fetch-depth: 0`.
 
+The job `airflow` runs in parallel on the same events
+([ADR 0004 amendment](adr/0004-terraform-state-and-ci.md#amendments)):
+
+1. `make airflow-build`.
+2. `make airflow-test`.
+
+Compose gets placeholder values from the workflow, not secrets.
+
 ### Repository ruleset on `main`
 
 Configured in the GitHub repository settings (Rules); check it with
 `gh api repos/nataliastopa/energy-lakehouse/rules/branches/main`.
 
 - Changes reach `main` only through a pull request; no approving review is required.
-- The status check `checks` (the CI job above) must pass before merging.
+- The status checks `checks` and `airflow` (the CI jobs above) must pass before merging.
 - Squash is the only allowed merge method.
 - Force pushes and branch deletion are blocked.
 

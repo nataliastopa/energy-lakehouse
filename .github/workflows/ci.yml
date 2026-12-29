@@ -57,3 +57,24 @@ jobs:
       - run: uv run pre-commit run --all-files --show-diff-on-failure
 
       - run: uv run pre-commit run gitleaks-history --hook-stage manual --all-files
+
+  # Separate from checks, so that the image build does not lengthen it (ADR 0004).
+  airflow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Compose refuses to start without these. The DAG tests use no database, login or secret, so
+      # the values are placeholders.
+      AIRFLOW_UID: "1001"
+      POSTGRES_PASSWORD: unused
+      FERNET_KEY: unused
+      AIRFLOW__API_AUTH__JWT_SECRET: unused
+      _AIRFLOW_WWW_USER_PASSWORD: unused
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: make airflow-build
+
+      - run: make airflow-test
