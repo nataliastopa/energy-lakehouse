@@ -1,7 +1,9 @@
-from datetime import UTC, date, datetime, timedelta
+from calendar import monthrange
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 
+from energy_lakehouse.ingestion.imgw.archive.schedule import list_scheduled_months
 from energy_lakehouse.timeutils import WARSAW
 from energy_lakehouse.transform.schedule import (
     JobRequest,
@@ -77,21 +79,59 @@ def test_synop_uses_the_utc_date_not_the_warsaw_date() -> None:
 @pytest.mark.parametrize(
     ("run_time", "from_date", "to_date"),
     [
-        (WINTER, date(2026, 10, 1), date(2026, 11, 6)),
-        # 00:30 Warsaw on 2026-12-01 is still November in UTC, so October is the previous month.
-        (datetime(2026, 12, 1, 0, 30, tzinfo=WARSAW), date(2026, 10, 1), date(2026, 11, 30)),
-        (datetime(2026, 12, 1, 15, 30, tzinfo=UTC), date(2026, 11, 1), date(2026, 12, 1)),
-        (datetime(2026, 3, 1, 15, 30, tzinfo=UTC), date(2026, 2, 1), date(2026, 3, 1)),
-        (datetime(2027, 1, 1, 15, 30, tzinfo=UTC), date(2026, 12, 1), date(2027, 1, 1)),
-        (datetime(2027, 1, 31, 15, 30, tzinfo=UTC), date(2026, 12, 1), date(2027, 1, 31)),
+        (WINTER, date(2026, 1, 1), date(2026, 11, 6)),
+        (SPRING_FORWARD, date(2026, 1, 1), date(2026, 3, 29)),
+        (FALL_BACK, date(2026, 1, 1), date(2026, 10, 25)),
+        # 00:30 Warsaw on the first of a month is still the last day of the previous month in UTC.
+        (AFTER_WARSAW_MIDNIGHT, date(2026, 1, 1), date(2026, 11, 30)),
+        (YEAR_END, date(2026, 1, 1), date(2026, 12, 31)),
+        (datetime(2027, 1, 1, 0, 30, tzinfo=WARSAW), date(2026, 1, 1), date(2026, 12, 31)),
+        (NEW_YEAR, date(2026, 1, 1), date(2027, 1, 1)),
+        (datetime(2027, 1, 31, 16, 30, tzinfo=WARSAW), date(2026, 1, 1), date(2027, 1, 31)),
+        (datetime(2027, 2, 1, 0, 30, tzinfo=WARSAW), date(2026, 1, 1), date(2027, 1, 31)),
+        (datetime(2027, 2, 1, 16, 30, tzinfo=WARSAW), date(2027, 1, 1), date(2027, 2, 1)),
+        (datetime(2027, 3, 1, 16, 30, tzinfo=WARSAW), date(2027, 1, 1), date(2027, 3, 1)),
+    ],
+    ids=[
+        "ordinary-day",
+        "spring-forward",
+        "fall-back",
+        "after-warsaw-midnight",
+        "year-end",
+        "new-year-after-warsaw-midnight",
+        "new-year",
+        "january-last",
+        "february-first-after-warsaw-midnight",
+        "february-first",
+        "march-first",
     ],
 )
-def test_silver_synop_starts_on_the_first_day_of_the_previous_utc_month(
-    run_time, from_date, to_date
+def test_silver_synop_runs_from_the_first_ingested_month_to_the_utc_run_date(
+    run_time: datetime, from_date: date, to_date: date
 ) -> None:
     assert build_scheduled_request("imgw", "synop", run_time, layer="silver") == JobRequest(
         "imgw", "synop", from_date, to_date
     )
+
+
+@pytest.mark.parametrize("local_time", [time(0, 30), time(16, 30)], ids=["00:30", "16:30"])
+def test_silver_synop_covers_every_month_the_archive_ingest_requests(local_time: time) -> None:
+    first_day = date(2026, 12, 1)
+    for offset in range((date(2027, 3, 31) - first_day).days + 1):
+        run_time = datetime.combine(first_day + timedelta(days=offset), local_time, tzinfo=WARSAW)
+        run_date = run_time.astimezone(UTC).date()
+        months = [scheduled.file for scheduled in list_scheduled_months(run_time)]
+        # Without this the loop below would pass on an empty list.
+        assert months, run_time
+
+        request = build_scheduled_request("imgw", "synop", run_time, layer="silver")
+
+        assert request.from_date is not None
+        assert request.to_date is not None
+        for month in months:
+            month_end = date(month.year, month.month, monthrange(month.year, month.month)[1])
+            assert request.from_date <= date(month.year, month.month, 1), (run_time, month)
+            assert request.to_date >= min(month_end, run_date), (run_time, month)
 
 
 @pytest.mark.parametrize(

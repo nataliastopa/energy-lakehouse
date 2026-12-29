@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
+from energy_lakehouse.ingestion.imgw.archive.schedule import list_scheduled_months
 from energy_lakehouse.ingestion.pse.schedule import compute_business_date
 from energy_lakehouse.timeutils import to_warsaw_date
 
@@ -57,10 +58,10 @@ def build_scheduled_request(
         raise ValueError(msg)
     end = run_time.astimezone(UTC).date()
     if layer == SILVER:
-        # The monthly archive file of the previous month is published and replaced during the
-        # current month (ADR 0006 F2, ADR 0007 F20); its rows must replace the current-hour
-        # rows of the same hours (ADR 0013, amendment 2026-11-11).
-        return JobRequest(source, report, _first_day_of_previous_month(end), end)
+        # IMGW replaces files of older months too, so silver covers every month the archive ingest
+        # requests: a version missed one day is loaded the next (ADR 0025).
+        first = list_scheduled_months(run_time)[0].file
+        return JobRequest(source, report, date(first.year, first.month, 1), end)
     return JobRequest(source, report, end - LOOKBACK, end)
 
 

@@ -3,6 +3,7 @@
 ## Status
 
 Accepted (amended 2026-12-29). ADR 0024 removes the bronze `synop` task from `transform`.
+ADR 0025 replaces the start of the silver weather range (E3).
 
 Identifiers redacted before publication (2026-11-11).
 

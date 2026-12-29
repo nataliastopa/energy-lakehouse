@@ -3,6 +3,7 @@
 ## Status
 
 Accepted (amended 2026-12-29). Bronze `synop` no longer runs daily (ADR 0024).
+Scheduled silver weather covers every month the archive ingest requests (ADR 0025).
 
 ## Date
 

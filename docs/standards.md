@@ -68,6 +68,7 @@ energy-lakehouse/
 ├── docs/
 │   ├── images/dashboard.png          # dashboard screenshot shown in the README
 │   ├── standards.md                  # this document
+│   ├── imgw-year-end.md              # yearly manual load and check of the closed IMGW year (ADR 0025)
 │   ├── adr/                          # 0000-template.md, 0001-python-version.md, ...
 │   └── postmortems/                  # (planned)
 ├── infra/
@@ -122,9 +123,10 @@ energy-lakehouse/
 │   ├── transform/
 │   │   ├── __main__.py               # CLI: python -m energy_lakehouse.transform scheduled <source> <report> <run_time>
 │   │   │                             # | manual <source> <report> [--from-date --to-date]; [--layer bronze|silver|gold]
-│   │   ├── schedule.py               # date range of a scheduled run: PSE and silver synop from the previous
-│   │   │                             # month (ADR 0013), bronze synop 7-day lookback (ADR 0012); the
-│   │   │                             # reports the silver and gold jobs accept
+│   │   ├── schedule.py               # date range of a scheduled run: PSE from the previous month (ADR 0013),
+│   │   │                             # silver synop from the first month the archive ingest requests
+│   │   │                             # (ADR 0025), bronze synop 7-day lookback (ADR 0012); the reports
+│   │   │                             # the silver and gold jobs accept
 │   │   └── trigger.py                # run bronze-{env}, silver-{env} (with the report) or gold-{env} by name
 │   │                                 # with the SDK, wait, cancel on timeout
 │   └── spark/

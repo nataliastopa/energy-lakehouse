@@ -13,7 +13,7 @@ At a glance:
 - Data sources: PSE prices and generation; IMGW weather from the monthly archive.
 - Pipeline: Airflow -> Unity Catalog raw -> PySpark bronze/silver -> dbt gold -> AI/BI dashboard.
 - Dev and prod with separate service principals; prod released from annotated tags (see Releases).
-- Quality: 942 tests, CI on every pull request and push to main, 24 ADRs.
+- Quality: 949 tests, CI on every pull request and push to main, 25 ADRs.
 - Result: shifting a dishwasher, washing machine or dryer to the cheapest window saved on average
   about 0.23-0.45 PLN per cycle over about 2.4 years of data.
 
@@ -131,7 +131,7 @@ flowchart LR
   [ADR 0023](docs/adr/0023-prod-release.md)).
 - **Monitoring.** Failed Databricks jobs send an email; failed Airflow tasks send an ntfy push
   ([ADR 0020](docs/adr/0020-alerts.md)).
-- **Tests and CI.** As of 2026-12-29, 942 pytest tests pass with 96.67% coverage (minimum 80%),
+- **Tests and CI.** As of 2026-12-29, 949 pytest tests pass with 96.68% coverage (minimum 80%),
   including local Spark tests;
   DAG tests run in the Airflow image. CI runs `make lint`, `make test`, `dbt parse`, all
   pre-commit hooks (terraform validate, sqlfluff) and a gitleaks scan of the full Git history,
@@ -193,9 +193,13 @@ ntfy push. The log says what is wrong and where (rows count from 0), and what to
 - **IMGW archive:** the other months are still stored and `transform` keeps using the last good
   version. The daily run retries the file until IMGW corrects it, up to the end of January of the
   next year. A month whose file was never accepted has no weather.
-- **Late corrections:** scheduled silver runs start at the first day of the previous month. Older
-  data, once fetched, also needs `python -m energy_lakehouse.transform manual`, and prod always
-  needs `make prod-transform` ([ADR 0013](docs/adr/0013-transform-trigger.md)).
+- **Late corrections:** scheduled silver runs start at the first day of the previous month for PSE,
+  and at the first month the archive ingest requests for weather. Older data, once fetched, also
+  needs `python -m energy_lakehouse.transform manual`, and prod always needs
+  `make prod-transform` ([ADR 0013](docs/adr/0013-transform-trigger.md),
+  [ADR 0025](docs/adr/0025-late-imgw-archive-corrections.md)).
+- **Closing a year:** every February the previous year of the IMGW archive is loaded for the last
+  time and checked by hand: [docs/imgw-year-end.md](docs/imgw-year-end.md).
 
 Silver stays the second line of defence: it fails on an invalid value and quarantines an incomplete
 PSE day, in case ingestion missed one
@@ -269,5 +273,5 @@ dashboards/   AI/BI dashboard JSON and dataset SQL
 resources/    bundle job and dashboard definitions (databricks.yml at the root)
 infra/        Terraform for Databricks, bootstrap script for the state storage
 tests/        pytest unit tests and real API fixtures
-docs/         standards.md and architecture decision records (adr/)
+docs/         standards.md, yearly IMGW instructions and architecture decision records (adr/)
 ```

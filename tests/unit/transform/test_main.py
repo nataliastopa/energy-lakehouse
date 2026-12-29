@@ -66,7 +66,7 @@ def test_scheduled_silver_his_wlk_cal_gets_the_bronze_his_wlk_cal_dates(jobs) ->
     assert silver["to_date"] == "2026-11-05"
 
 
-def test_scheduled_silver_synop_gets_the_previous_month_to_the_run_date(jobs) -> None:
+def test_scheduled_silver_synop_gets_the_first_ingested_month_to_the_run_date(jobs) -> None:
     run_time = "2026-11-06T15:30:00Z"
 
     assert main(["scheduled", "imgw", "synop", run_time], jobs=jobs) == 0
@@ -76,7 +76,7 @@ def test_scheduled_silver_synop_gets_the_previous_month_to_the_run_date(jobs) ->
     bronze, silver = (parameters for _, parameters in jobs.started)
     assert bronze is not None
     assert (bronze["from_date"], bronze["to_date"]) == ("2026-10-30", "2026-11-06")
-    assert silver == {"report": "synop", "from_date": "2026-10-01", "to_date": "2026-11-06"}
+    assert silver == {"report": "synop", "from_date": "2026-01-01", "to_date": "2026-11-06"}
 
 
 def test_manual_silver_synop_passes_the_given_dates(jobs) -> None:

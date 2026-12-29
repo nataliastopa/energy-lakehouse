@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-12-28)
+Accepted (amended 2026-12-28). ADR 0025 replaces the start of the silver weather range (B5).
 
 Identifiers redacted before publication (2026-11-11).
 
