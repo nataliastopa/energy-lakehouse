@@ -37,7 +37,7 @@ calendar. Run each dataset once with its defaults before building widgets.
 
 Add both at the top of the canvas.
 
-1. **Business date**: filter type *Date range picker*. Under **Parameters**, connect
+1. **Date range**: filter type *Date range picker*. Under **Parameters**, connect
    `date_range` of all four datasets that define it.
 2. **Appliance**: filter type *Multiple values*. Under **Fields**, choose `appliances.appliance`
    (the list of values). Under **Parameters**, connect `appliance` of `savings_per_appliance` and
@@ -46,18 +46,20 @@ Add both at the top of the canvas.
 ## 3. Widgets
 
 Each dataset already returns one row per category, so a measure set to *Sum* shows the stored
-value unchanged.
+value unchanged. Axes, legends and table headers show the names from
+[Names shown on the charts](#names-shown-on-the-charts), not the column names.
 
 | # | Title | Type | Dataset | Fields |
 | --- | --- | --- | --- | --- |
-| 1 | Average saving per cycle (PLN) | Bar | `savings_per_appliance` | X: `appliance`; Y: Sum of `avg_savings_pln_per_cycle` |
-| 2 | Estimated yearly saving, one cycle per day (PLN) | Table | `savings_per_appliance` | `appliance`, `avg_savings_pln_per_cycle`, `estimated_yearly_savings_pln`, `business_date_count` |
+| 1 | Average savings per cycle (PLN) | Bar | `savings_per_appliance` | X: `appliance`; Y: Sum of `avg_savings_pln_per_cycle` |
+| 2 | Estimated yearly savings (one cycle per day) | Table | `savings_per_appliance` | `appliance`, `avg_savings_pln_per_cycle`, `estimated_yearly_savings_pln`, `business_date_count` |
 | 3 | Daily gross energy price (PLN/kWh) | Line | `daily_gross_price` | X: `business_date`; Y: Sum of `min_energy_price_gross_pln_per_kwh`, `avg_energy_price_gross_pln_per_kwh`, `max_energy_price_gross_pln_per_kwh` (three series) |
-| 4 | Average gross energy price by local hour (PLN/kWh) | Bar | `avg_price_by_local_hour` | X: `local_hour`; Y: Sum of `avg_energy_price_gross_pln_per_kwh` |
-| 5 | Cheapest window start hour, by appliance | Bar | `cheapest_start_hours` | X: `start_local_hour`; Y: Sum of `window_start_count`; Color: `appliance` |
+| 4 | Average price by local hour (PLN/kWh) | Bar | `avg_price_by_local_hour` | X: `local_hour`; Y: Sum of `avg_energy_price_gross_pln_per_kwh` |
+| 5 | Start hour of the cheapest window | Bar | `cheapest_start_hours` | X: `start_local_hour`; Y: Sum of `window_start_count`; Color: `appliance` |
 
-Add a text widget under widget 2: "Estimate: average saving per cycle times 365, assuming one
-cycle every day. Energy component only (RCE, excise, VAT)."
+Add a text widget under widget 2: "Estimate, not a forecast: the average saving in the selected date
+range times 365. It assumes each appliance runs once every day; fewer cycles save proportionally
+less. Energy component only (RCE, excise, VAT)."
 
 Local hours follow Europe/Warsaw: hour 2 is missing on the 23-hour day and counts eight periods on
 the 25-hour day.
@@ -100,6 +102,37 @@ przetworzone."
 | # | Title | Type | Dataset | Fields |
 | --- | --- | --- | --- | --- |
 | 8 | Daily wind speed vs wind generation | Scatter | `wind_vs_wind_generation` | X: `avg_wind_speed_ms`; Y: `avg_wind_generation_mw` (raw values) |
+
+## Names shown on the charts
+
+Only the displayed names change, and the X axis of widget 6 shows percentages; fields, aggregations
+and queries stay as above. Appliance values stay as stored, for example `tumble_dryer`. Widget 5
+stacks the appliances, so a bar counts one window per day and appliance, not days.
+
+| # | Field | Shown name |
+| --- | --- | --- |
+| 1 | X | Appliance |
+| 1 | Y | Average saving (PLN per cycle) |
+| 2 | `appliance` | Appliance |
+| 2 | `avg_savings_pln_per_cycle` | Average saving (PLN per cycle) |
+| 2 | `estimated_yearly_savings_pln` | Estimated yearly saving (PLN, one cycle per day) |
+| 2 | `business_date_count` | Days in the average |
+| 3 | X | Date |
+| 3 | Y | Gross price (PLN/kWh) |
+| 3 | Series min, avg, max | Daily minimum, Daily average, Daily maximum |
+| 4 | X | Local hour (Europe/Warsaw) |
+| 4 | Y | Average gross price (PLN/kWh) |
+| 5 | X | Start hour (Europe/Warsaw) |
+| 5 | Y | Number of cheapest windows |
+| 5 | Color | Appliance |
+| 6 | X, as a percentage | PV and wind share of demand |
+| 6 | Y | Average gross price (PLN/kWh) |
+| 7 | X | Local hour (Europe/Warsaw) |
+| 7 | Left Y | Average generation (MW) |
+| 7 | Right Y | Average gross price (PLN/kWh) |
+| 7 | Series PV, wind, price | PV (MW), Wind (MW), Gross price (PLN/kWh) |
+| 8 | X | Average wind speed (m/s) |
+| 8 | Y | Average wind generation (MW) |
 
 ## 4. Export into the bundle
 

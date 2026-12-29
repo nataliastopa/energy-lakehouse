@@ -190,8 +190,9 @@ def test_scheduled_january_stores_what_exists_and_tolerates_closed_year(
     assert result.tolerated_missing == tuple(MonthlyFile(2026, m) for m in range(1, 13) if m != 2)
     records = tolerated_records(caplog)
     assert len(records) == 11
-    # A closed year means the station-year files need fetching, so every one is a warning,
-    # December included although it is also the newest expected month.
+    # A closed year means IMGW switched to station-year files, which may need fetching by hand
+    # (ADR 0025), so every one is a warning, December included although it is also the newest
+    # expected month.
     assert all(r.levelno == logging.WARNING for r in records)
     assert all("closed year" in r.getMessage() for r in records)
     [december] = [r for r in records if "file=2026_12_s" in r.getMessage()]

@@ -118,7 +118,8 @@ def ingest_scheduled_months(
 
 def _log_tolerated_missing(run: RawRun, month: ScheduledMonth) -> None:
     # A missing newest month is normal in the first days of every month. A missing month of a
-    # closed year means IMGW switched to station-year files, which then need fetching.
+    # closed year means IMGW switched to station-year files; they are fetched by hand, and only
+    # when December has no monthly file (ADR 0025).
     level = logging.WARNING if month.is_closed_year else logging.INFO
     reasons = [
         reason

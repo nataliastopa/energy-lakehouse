@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (amended 2026-11-14)
+Accepted (amended 2026-11-14). CI runs `dbt parse` since then, so "Nothing in CI runs dbt" in
+Consequences no longer holds.
 
 Identifiers redacted before publication (2026-11-11).
 

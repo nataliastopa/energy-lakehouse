@@ -3,6 +3,7 @@
 ## Status
 
 Accepted (amended 2026-11-11). The `ingest_imgw` DAG is removed by ADR 0024.
+ADR 0025 replaces the backfill DAG planned for station-year files (decision 5).
 
 Identifiers redacted before publication (2026-11-11).
 

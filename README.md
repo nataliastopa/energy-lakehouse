@@ -48,6 +48,9 @@ A8).
 
 ![Dashboard: average saving per cycle by appliance, estimated yearly saving table, daily gross price, average price by local hour, cheapest window start hour by appliance, daily price vs renewable share, average PV, wind and price by local hour, wind speed vs wind generation](docs/images/dashboard.png)
 
+The dashboard opens on the last 90 days, so its averages differ from the table above. Its yearly
+saving is an estimate that assumes one cycle of each appliance every day.
+
 ## Architecture
 
 ```mermaid
@@ -106,9 +109,10 @@ flowchart LR
   ([ADR 0002](docs/adr/0002-pse-time-paging-and-contract.md),
   [ADR 0005](docs/adr/0005-imgw-current-hour-contract.md)).
 - **Raw is immutable, every run idempotent.** Each run writes a new `run_id=` directory with a
-  `_SUCCESS` marker and never overwrites. Bronze is an insert-only MERGE; silver MERGEs on
-  `period_start_utc`. On dev, a repeated silver run inserted 0 and updated 0 rows, and repeated
-  bronze runs added 0 rows ([ADR 0012](docs/adr/0012-bronze-design.md),
+  `_SUCCESS` marker and never overwrites. Bronze is an insert-only MERGE; silver MERGEs PSE
+  data on `period_start_utc` and weather on station and hour. On dev, a repeated silver run
+  inserted 0 and updated 0 rows, and repeated bronze runs added 0 rows
+  ([ADR 0012](docs/adr/0012-bronze-design.md),
   [ADR 0014](docs/adr/0014-silver-energy-price.md)).
 - **UTC everywhere, 23- and 25-hour days handled.** Only `dtime_utc` is parsed; local time exists
   only in `_local` display columns. Silver checks each day against the length of its Warsaw day and
@@ -138,9 +142,9 @@ flowchart LR
   with no cloud credentials
   ([ADR 0004](docs/adr/0004-terraform-state-and-ci.md),
   [ADR 0010](docs/adr/0010-spark-runtime-and-local-tests.md)).
-- **dbt tests including a unit test.** The first gold dev run passed 48 tests and a unit test of
-  the cheapest-window logic on fixed 92- and 100-period days; seeds carry the statutory source of
-  each tariff value ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
+- **dbt data tests and unit tests.** 89 data tests and 4 unit tests, among them the cheapest-window
+  logic on fixed 92- and 100-period days, run in every gold build; seeds carry the statutory source
+  of each tariff value ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
 
 ## How to run
 
@@ -149,6 +153,8 @@ Prerequisites:
 - A Databricks Free Edition workspace and the Databricks CLI with an admin profile `energy-lakehouse` in `~/.databrickscfg`.
 - An Azure for Students subscription and the Azure CLI, for the Terraform state only.
 - Terraform, [uv](https://docs.astral.sh/uv/), Docker, and `gh`.
+- JDK 17, for the local Spark tests in `make test`
+  ([ADR 0010](docs/adr/0010-spark-runtime-and-local-tests.md)).
 
 Local checks, no credentials needed:
 
@@ -158,6 +164,9 @@ make lint
 make test
 make dbt-parse   # dbt deps and parse with the pinned dbt-databricks, no connection
 ```
+
+`infra/bootstrap.sh` stops if its storage account name is taken, and Azure names are global. In your
+own copy, first set another name in the script and in `infra/databricks/backend.tf`.
 
 Deploy to dev, in this order:
 
@@ -169,7 +178,7 @@ make tf-init && make tf-plan && make tf-apply   # schemas, volumes, service prin
 make airflow-profile                  # ingest principal secret into a profile file outside the repo
 databricks bundle deploy -t dev -p energy-lakehouse   # wheel, bronze/silver/gold jobs, dashboard
 cp .env.example .env                  # then fill in the Airflow secrets
-make airflow-up                       # local Airflow; the transform DAG starts paused
+make airflow-up                       # local Airflow; all DAGs start paused
 ```
 
 The value for `databricks_account_id` is `account_id` in the output of
@@ -240,7 +249,7 @@ The code is under the [MIT License](LICENSE); the data are not.
   provided the source and the date of acquisition are given and processed information is marked
   as processed ([PSE, ponowne wykorzystanie informacji sektora publicznego](https://www.pse.pl/bip/ponowne-wykorzystanie-informacji-publicznej),
   checked 2026-11-11). Source: information obtained from PSE S.A. through the reports API of
-  www.pse.pl, business dates from 2024-06-14, fetched in November 2026; it has been processed
+  www.pse.pl, business dates from 2024-06-14, fetched since November 2026; it has been processed
   in full or in part.
 - **IMGW-PIB**: synoptic data from the public API and archive. Required attribution
   ([Regulamin udostępniania danych IMGW-PIB](https://danepubliczne.imgw.pl/regulations), § 5

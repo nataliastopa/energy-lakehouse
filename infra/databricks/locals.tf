@@ -7,7 +7,7 @@ locals {
     raw    = "Raw PSE and IMGW API responses as files in the landing volume. Append-only."
     bronze = "Raw files loaded into Delta tables with explicit schemas."
     silver = "Cleaned, deduplicated and typed data; timestamps in UTC."
-    gold   = "dbt star schema (facts and dimensions) and marts for the dashboard."
+    gold   = "dbt fact tables and marts for the dashboard."
   }
 
   transform_layers = toset(["bronze", "silver", "gold"])

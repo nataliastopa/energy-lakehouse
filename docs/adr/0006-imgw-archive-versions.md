@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-12-29)
+Accepted (amended 2026-12-29). ADR 0025 replaces the backfill DAG planned for station-year files.
 
 ## Date
 

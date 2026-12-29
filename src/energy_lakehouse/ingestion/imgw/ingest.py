@@ -39,8 +39,8 @@ def ingest_current_hour(
         raise SourceFutureTimeError(result.measured_at_utc, now_utc)
     partition = measured_at_partition(result.measured_at_utc)
     location = RawLocation(run.environment, SOURCE, REPORT, partition, run.run_id)
-    # Runs every 15 minutes see the same hour several times; raw is append-only, so each extra
-    # copy would stay forever (ADR 0008).
+    # Several runs can see the same hour; raw is append-only, so each extra copy would stay
+    # forever (ADR 0008).
     if has_complete_run(files, build_partition_dir(location)):
         logger.info(
             "hour already stored, nothing uploaded (run_id=%s source=%s partition=%s)",
