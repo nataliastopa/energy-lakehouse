@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-14). CI runs `dbt parse` since then, so "Nothing in CI runs dbt" in
+Accepted (amended 2026-12-29). CI runs `dbt parse` since 2026-11-14, so "Nothing in CI runs dbt" in
 Consequences no longer holds.
 
 Identifiers redacted before publication (2026-11-11).
@@ -170,3 +170,23 @@ comes with `setup-uv`. It uses the placeholder `DBT_HOST`, `DBT_HTTP_PATH` and `
 values from the `Makefile`, so CI still holds no credentials (ADR 0004). This replaces "Nothing in
 CI runs dbt" in Consequences: `dbt deps` in CI downloads packages from dbt Hub, and `dbt build`
 still runs only on the job.
+
+### 2026-12-29: data tests run after the tables are replaced
+
+`dbt build` replaces a table with `create or replace` and runs its data tests afterwards. Known
+limitation, code unchanged:
+
+- G1. When a test with severity `error` fails, dbt skips the models that depend on the tested one and
+  they keep their previous version. The dashboard reads six gold tables, so it can show faulty data
+  or a mix of new and old tables until the cause is fixed and gold runs again. The failed run alerts
+  (ADR 0020), but the dashboard itself shows no warning.
+- G2. Some checks already run first: unit tests before their model, and the staging and tariff tests
+  before the price table. `assert_no_business_date_gaps` must not block a refresh, by design.
+- G3. Measured on dev, 2026-11-09 to 2026-12-29: 14 runs of `gold-dev`. In the 13 successful ones 934
+  data tests ran without a failure, only warnings about days with incomplete weather. The failed
+  run is the one in A2, before anything was built.
+- G4. Rejected for now: build and test in a separate schema, then publish. It needs a new schema and
+  grants, and takes about twice the median 103 s of a gold run (estimate). Restoring the previous
+  table version after a failed test was rejected too: it changes tables in the middle of a failure.
+- G5. Revisit when the dashboard gets viewers other than the admin, who receives the alerts, or when
+  a test other than the gap test fails. Then take the separate schema.

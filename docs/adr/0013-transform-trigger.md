@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (amended 2026-12-29). ADR 0024 removes the bronze `synop` task from `transform`.
+Accepted (amended 2026-12-29). "Gains no data access" in decision 2 is too strong, see the last
+amendment. ADR 0024 removes the bronze `synop` task from `transform`.
 ADR 0025 replaces the start of the silver weather range (E3).
 
 Identifiers redacted before publication (2026-11-11).
@@ -272,3 +273,20 @@ wait in the queue, be cancelled after 15 minutes and leave the hung run in place
   left to run.
 - T5. The limit works only after `databricks bundle deploy`: on dev after the merge, on prod with
   the next release. The Airflow image needs no rebuild.
+
+### 2026-12-29: what a stolen ingest secret could do
+
+Decision 2 says that the ingest principal gains no data access from `CAN_MANAGE_RUN`. That is too
+strong:
+
+- S1. Certain, from its own grants: read and write files in the raw volume of its environment
+  (`infra/databricks/main.tf`), including deleting them (ADR 0007, F33), and start or cancel the
+  three jobs. Raw is append-only by the code, not by the permission, so false files could reach
+  bronze.
+- S2. Probable: `run_now` in the pinned SDK (0.161.0) accepts `dbt_commands`, and the principal has
+  `CAN_MANAGE_RUN` on the gold job (C4). It could then run its own dbt commands, and so SQL, as the
+  transform principal, which reads raw and writes bronze, silver and gold. Not verified: we did not
+  try to override the commands on Databricks.
+- S3. Accepted: the secret is stored outside the repository and expires after 90 days, and dev and
+  prod have separate principals (ADR 0007, ADR 0023). Dev raw has a manual copy outside Databricks,
+  prod raw has none (ADR 0003).

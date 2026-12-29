@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-09)
+Accepted (amended 2026-12-29)
 
 Identifiers redacted before publication (2026-11-11).
 
@@ -133,3 +133,27 @@ The gold job's dbt task opens a session on the SQL warehouse, which `workspace_a
 not allow (HTTP 403 on `OpenSession`). The transform principal also gets
 `databricks_sql_access`; details in [ADR 0015](0015-dbt-on-databricks.md), amendment of
 2026-11-09.
+
+### 2026-12-29: library versions in the jobs stay unpinned
+
+The wheel declares only lower bounds (`pyproject.toml`), and the bronze and silver environments add
+no pins, so a job can install newer versions than `uv.lock` has. Known limitation, code unchanged:
+
+- V1. The jobs import none of these libraries. Loading both entry points locally imports only
+  PySpark from outside the standard library; `databricks-sdk`, `pydantic`, `pydantic-settings`,
+  `requests` and `tenacity` serve the Airflow side, which installs from `uv.lock`. PySpark comes
+  with environment version 6, which is pinned.
+- V2. Pinning everything in `uv.lock` would be riskier than the drift. It would raise `protobuf` from
+  6.33.5, the version in environment 6, to 7.36.2 under the Databricks Connect client.
+- V3. The gold environment cannot match `uv.lock`: `dbt-databricks` 1.12.8 requires
+  `databricks-sdk<0.118.0`, and `uv.lock` has 0.161.0. Its two main packages are pinned (ADR 0015).
+- V4. No run on dev or prod has failed while installing so far (job history up to 2026-12-29). What
+  remains: a broken release can fail the installation, so a run stops before it reads
+  data and sends the failure email.
+- V5. Revisit when a run fails while installing, or when a job starts to import one of these
+  libraries. The smallest fix is to pin the five direct dependencies in `resources/bronze.yml` and
+  `resources/silver.yml`, with a test that compares them with `uv.lock`.
+
+Sources, read 2026-12-29:
+https://docs.databricks.com/aws/en/release-notes/serverless/environment-version/six,
+https://pypi.org/project/dbt-databricks/1.12.8/

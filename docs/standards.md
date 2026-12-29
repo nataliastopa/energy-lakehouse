@@ -383,7 +383,8 @@ exception needs an ADR with its reasoning before the code is written.
 - A new library requires an ADR that answers what problem it solves and why the existing
   dependencies are not enough.
 - Everything is pinned: `uv.lock`, `dbt/packages.yml`, `.terraform.lock.hcl`, and the hook revisions
-  in `.pre-commit-config.yaml`. A new dependency is added in the pull request that first uses it.
+  in `.pre-commit-config.yaml`. The exception is the wheel's dependencies in the bronze and silver
+  jobs ([ADR 0011](adr/0011-databricks-job-deployment.md#amendments)). A new dependency is added in the pull request that first uses it.
   Version updates of existing dependencies go in their own pull request, never alongside other
   changes.
 - Library versions must match the Databricks serverless runtime. The Python version is recorded in

@@ -123,8 +123,10 @@ flowchart LR
 - **Decimal and negative prices.** Prices are `Decimal` from the API to `decimal(12,5)` in silver.
   Negative prices are valid and pass through to costs; the lowest dev price is -1457.59 PLN/MWh
   ([ADR 0014](docs/adr/0014-silver-energy-price.md)).
-- **Least-privilege service principals.** The ingest principal can only write to its own raw
-  volume and run the jobs; the transform principal reads raw and writes bronze, silver and gold.
+- **Least-privilege service principals.** The ingest principal can only read and write its own
+  raw volume and run the jobs; the transform principal reads raw and writes bronze, silver and gold.
+  What a stolen ingest secret could still do is in
+  [ADR 0013](docs/adr/0013-transform-trigger.md#amendments).
   OAuth M2M secrets live outside the repository and expire after 90 days
   ([ADR 0007](docs/adr/0007-airflow-runtime.md),
   [ADR 0011](docs/adr/0011-databricks-job-deployment.md)).
@@ -148,27 +150,43 @@ flowchart LR
 
 ## How to run
 
-Prerequisites:
+### Tests
 
-- A Databricks Free Edition workspace and the Databricks CLI with an admin profile `energy-lakehouse` in `~/.databrickscfg`.
-- An Azure for Students subscription and the Azure CLI, for the Terraform state only.
-- Terraform, [uv](https://docs.astral.sh/uv/), Docker, and `gh`.
-- JDK 17, for the local Spark tests in `make test`
-  ([ADR 0010](docs/adr/0010-spark-runtime-and-local-tests.md)).
+No accounts or credentials needed. On macOS or Linux, install:
 
-Local checks, no credentials needed:
+- git and `make`
+- [uv](https://docs.astral.sh/uv/getting-started/installation/); it downloads Python 3.12 itself
+- JDK 17, for the local Spark tests ([ADR 0010](docs/adr/0010-spark-runtime-and-local-tests.md)):
+  `brew install --cask temurin@17` on macOS, `sudo apt install openjdk-17-jdk-headless` on Ubuntu
+- on Linux, the system time zone database (`tzdata`), which minimal images leave out
+
+On macOS the `Makefile` finds JDK 17 itself. On Linux, set `JAVA_HOME` to JDK 17 if `java -version`
+shows another version.
 
 ```sh
+git clone https://github.com/nataliastopa/energy-lakehouse.git
+cd energy-lakehouse
 uv sync --locked
 make lint
 make test
 make dbt-parse   # dbt deps and parse with the pinned dbt-databricks, no connection
 ```
 
+### Deployment
+
+Install the tools above except the JDK, and also:
+
+- A Databricks Free Edition workspace and the Databricks CLI with an admin profile
+  `energy-lakehouse` in `~/.databrickscfg`.
+- An Azure for Students subscription and the Azure CLI, for the Terraform state only.
+- Terraform 1.17.1, the exact version `infra/databricks/versions.tf` requires.
+- Docker with Compose, for Airflow and the DAG tests.
+- `jq`, for `make airflow-profile`.
+
 `infra/bootstrap.sh` stops if its storage account name is taken, and Azure names are global. In your
 own copy, first set another name in the script and in `infra/databricks/backend.tf`.
 
-Deploy to dev, in this order:
+Deploy to dev from the cloned repository, in this order:
 
 ```sh
 az login
@@ -238,6 +256,18 @@ PSE day, in case ingestion missed one
   delivery is not verified. Failed Airflow tasks (dev only, because Airflow runs dev) send an ntfy
   push if `ENERGY_LAKEHOUSE_NTFY_TOPIC` is set in `.env`; delivery was verified with a test message
   ([ADR 0020](docs/adr/0020-alerts.md), F10).
+- The bronze and silver jobs install the wheel with lower version bounds, not the versions in
+  `uv.lock`. The jobs import none of the wheel's dependencies, but a broken release could stop a run
+  before it reads data. To revisit when a run fails while installing, or when a job starts to use
+  one of them ([ADR 0011](docs/adr/0011-databricks-job-deployment.md#amendments)).
+- Bronze reads every stored IMGW archive version on every run: 15 versions took 76 s on 2026-12-29,
+  against a 15-minute wait. To revisit when a run takes more than 10 minutes
+  ([ADR 0025](docs/adr/0025-late-imgw-archive-corrections.md#amendments)).
+- dbt replaces a gold table before its data tests run. If a test fails, the dashboard can show the
+  faulty data, or a mix of new and old tables, until the cause is fixed and gold runs again. No data
+  test failed in 13 completed runs on dev up to 2026-12-29. To revisit when the dashboard gets
+  other viewers or a test other than the date gap test fails
+  ([ADR 0015](docs/adr/0015-dbt-on-databricks.md#amendments)).
 - Next: run Airflow outside the laptop so prod can be scheduled daily.
 
 ## Data sources and terms
@@ -249,8 +279,8 @@ The code is under the [MIT License](LICENSE); the data are not.
   provided the source and the date of acquisition are given and processed information is marked
   as processed ([PSE, ponowne wykorzystanie informacji sektora publicznego](https://www.pse.pl/bip/ponowne-wykorzystanie-informacji-publicznej),
   checked 2026-11-11). Source: information obtained from PSE S.A. through the reports API of
-  www.pse.pl, business dates from 2024-06-14, fetched since November 2026; it has been processed
-  in full or in part.
+  www.pse.pl, business dates from 2024-06-14, fetched since November 2026, most recently on
+  2026-12-29; it has been processed in full or in part.
 - **IMGW-PIB**: synoptic data from the public API and archive. Required attribution
   ([Regulamin udostępniania danych IMGW-PIB](https://danepubliczne.imgw.pl/regulations), § 5
   ust. 3), with the addition for processed data (§ 5 ust. 4): "Źródłem pochodzenia danych jest

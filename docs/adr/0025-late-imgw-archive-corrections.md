@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-12-29)
 
 ## Date
 
@@ -94,3 +94,20 @@ Checked 2026-12-29.
   (F3, F4) and the directory listing `.../terminowe/synop/2025/` (F4)
 - Dev raw files and Airflow task logs (F1, F2), a query on dev bronze and silver (F2)
 - Databricks job run history (F5), Airflow task duration of `synop_archive` on 2026-12-29 (F6)
+
+## Amendments
+
+### 2026-12-29: bronze keeps reading every archive version
+
+- B1. Measured in the job history on dev, 12 runs of `bronze-dev` for `synop_archive` from 2026-11-07
+  to 2026-12-29: 67 to 78 s, median 75 s. Execution without setup took 66 to 71 s with 11 versions
+  and 73 s with 15, so the time grows more slowly than the estimate in Consequences assumes. 8 of
+  the 12 runs added no rows.
+- B2. Decision: no change now. Skipping stored versions would save an estimated 35 s a day at most (75 s
+  minus about 40 s, the median of `his-wlk-cal`, which has one MERGE), and a mistake in it would be silent: a new version left out and stale weather. Reaching the wait
+  limit fails visibly.
+- B3. Revisit when a run takes more than 10 minutes, the threshold Consequences sets for silver, or
+  before loading the station-year files. The fix is to skip run directories whose `raw_partition`
+  and `run_id` bronze already holds. That is safe because one run directory is one MERGE.
+- B4. The row counts before and after the MERGE serve only the log line. `merge()` in PySpark 4.2.0
+  returns nothing, so they cannot simply come from its result. Their cost was not measured.

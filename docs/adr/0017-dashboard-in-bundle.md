@@ -8,6 +8,8 @@ Accepted (amended 2026-11-10)
 
 2026-11-09
 
+Dashboard IDs redacted before publication (2026-12-29).
+
 ## Context
 
 Issue #76. Gold answers when energy is cheapest and what shifting a cycle saves (ADR 0016), but
@@ -110,7 +112,7 @@ Checked on 2026-11-09 against the installed Databricks CLI v1.23.0 and its sourc
 Reported by the admin, and read from the exported files:
 
 - A1. Exported with the command in Decision:
-  `generate dashboard --existing-id 01f1dc6e0e1414f4855719e164b07295 --key energy_prices --dashboard-dir dashboards --bind`.
+  `generate dashboard --existing-id <id> --key energy_prices --dashboard-dir dashboards --bind`.
   It wrote `dashboards/energy_prices.lvdash.json` and `resources/energy_prices.dashboard.yml`
   and reported "Successfully bound".
 - A2. One page, "Overview". Five datasets, named as the files in `dashboards/datasets/`.
@@ -153,7 +155,7 @@ Reported by the admin:
   needs `--auto-approve` in a non-interactive console. Accepted for dev only, because the
   content is in the repository. Likely cause of the recreate: the UI dashboard lived outside the
   bundle's folder; not verified. Result: 2 created, 1 deleted; a second deploy showed 0 changed.
-- A10. The new dashboard ID is `01f1dc743e071367b491cde1cec19d6d`; deploy publishes it
+- A10. The recreated dashboard has a new ID; deploy publishes it
   (`.../dashboardsv3/<id>/published`). Charts and filters work with `embed_credentials: false`,
   with the admin as viewer.
 - A11. The deploy did not need `dashboards/` uploaded; `sync` still uploads only `dbt/`. This
