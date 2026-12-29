@@ -134,6 +134,31 @@ The Consequence "The UTC reading of the IMGW hour is still unverified" no longer
 [ADR 0021](0021-silver-weather.md), amendment 2026-12-29, supports UTC. It is still an inference,
 because IMGW does not state the time zone; if it holds, weather is not shifted against generation.
 
+### 2026-12-29: partial days leave the chart
+
+`has_full_station_coverage` counts stations, not hours, so a day with weather for one hour was
+drawn in widget 8 next to full days. The dataset filter in A5 no longer holds.
+
+- A7. New column `has_full_hour_coverage`: true when `hour_count` equals the length of the
+  Europe/Warsaw day, 23, 24 or 25 hours, taken from the day's number of PSE periods (92, 96 or 100;
+  silver keeps only complete days, ADR 0018). A fixed minimum of 23 was rejected: a 24-hour day
+  without one hour and a 25-hour day without two would pass. Partial days stay in the mart; the
+  dashboard dataset leaves them out. `has_full_station_coverage` keeps its meaning.
+  `assert_weather_full_days_match_calendar` checks the column against the calendar, and a unit test
+  covers full and partial 23-, 24- and 25-hour days. The warn test of Decision 2 moves from
+  `hour_count >= 23` to this column, so it lists every partial day.
+- A8. Correlation of wind speed and wind generation on dev, with and without partial days, both
+  rows computed from raw files. The 2026-11-11 row gave the counts of A2 and the 0.856 of A4 again;
+  a query on `dev_gold` gave the same numbers as the 2026-12-29 row.
+
+  | data of | days on the chart | partial | correlation | full days | correlation, full days |
+  | --- | --- | --- | --- | --- | --- |
+  | 2026-11-11 | 309, to 2026-11-09 | 5 (1 to 13 hours) | 0.856 | 304 | 0.855 |
+  | 2026-12-29 | 335, to 2026-12-01 | 1 (2026-12-01, 1 hour) | 0.856 | 334, to 2026-11-30 | 0.859 |
+
+- A9. An archive file ends at 23:00 UTC, already the next Warsaw day. Without current-hour rows for
+  the rest of that day, it stays partial until the next month's file is loaded.
+
 ## Sources
 
 Checked 2026-11-11.

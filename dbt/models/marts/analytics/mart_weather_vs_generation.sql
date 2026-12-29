@@ -25,6 +25,16 @@ generation_hours as (
     having count(*) = 4
 ),
 
+-- Silver keeps only complete PSE days, so this is the length of the Europe/Warsaw day: 92, 96 or
+-- 100 periods for 23, 24 or 25 hours (ADR 0018).
+generation_days as (
+    select
+        business_date,
+        count(*) as period_count
+    from grid_generation
+    group by business_date
+),
+
 -- avg ignores nulls, so each measure averages the stations that reported it.
 weather_hours as (
     select
@@ -67,16 +77,20 @@ daily as (
 
 final as (
     select
-        business_date,
-        avg_wind_speed_ms,
-        avg_cloud_cover_oktas,
-        avg_temperature_c,
-        avg_station_count,
-        avg_station_count >= {{ full_coverage_min_stations }} as has_full_station_coverage,
-        avg_wind_generation_mw,
-        avg_pv_generation_mw,
-        hour_count
+        daily.business_date,
+        daily.avg_wind_speed_ms,
+        daily.avg_cloud_cover_oktas,
+        daily.avg_temperature_c,
+        daily.avg_station_count,
+        daily.avg_station_count >= {{ full_coverage_min_stations }} as has_full_station_coverage,
+        daily.avg_wind_generation_mw,
+        daily.avg_pv_generation_mw,
+        daily.hour_count,
+        daily.hour_count * 4 = generation_days.period_count as has_full_hour_coverage
     from daily
+    -- left, so a date that generation does not have gives null and fails not_null.
+    left join generation_days
+        on daily.business_date = generation_days.business_date
 )
 
 select * from final

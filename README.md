@@ -41,8 +41,10 @@ The daily average price falls as the share of PV and wind in demand rises: the c
 ([ADR 0019](docs/adr/0019-gold-price-vs-renewables.md), amendment A2).
 
 IMGW weather explains wind generation: daily mean wind speed across IMGW synoptic stations
-correlates 0.856 with daily mean wind generation over 309 days with full station coverage, from
-`mart_weather_vs_generation` ([ADR 0022](docs/adr/0022-gold-weather-vs-generation.md), amendment A4).
+correlates 0.859 with daily mean wind generation over 334 days (2026-01-01 to 2026-11-30, checked
+2026-12-29) with weather for every hour, from at least 40 stations on average, from
+`mart_weather_vs_generation` ([ADR 0022](docs/adr/0022-gold-weather-vs-generation.md), amendment
+A8).
 
 ![Dashboard: average saving per cycle by appliance, estimated yearly saving table, daily gross price, average price by local hour, cheapest window start hour by appliance, daily price vs renewable share, average PV, wind and price by local hour, wind speed vs wind generation](docs/images/dashboard.png)
 

@@ -87,7 +87,7 @@ One more dataset, added as in section 1, with the `date_range` parameter defined
 
 | Dataset | Reads | One row per |
 | --- | --- | --- |
-| `wind_vs_wind_generation` | `mart_weather_vs_generation`, days with full station coverage only | business date |
+| `wind_vs_wind_generation` | `mart_weather_vs_generation`, days with full station and hour coverage only | business date |
 
 Connect `date_range` of the dataset to the existing Date range filter.
 
