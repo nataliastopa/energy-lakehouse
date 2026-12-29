@@ -64,13 +64,27 @@ ban-relative-imports = "all"
 python_version = "3.12"
 strict = true
 warn_unreachable = true
-files = ["src"]
+files = ["src", "tests", "airflow/check_timezone.py"]
+mypy_path = "src"
+# Several test folders have a conftest.py; full paths keep their module names apart.
+explicit_package_bases = true
 # Lets mypy see that BaseSettings fills required fields from the environment.
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+# Test functions need no annotations, but their bodies are still checked.
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[[tool.mypy.overrides]]
+module = "py4j.*"
+# py4j ships no type information.
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
     "integration: tests that need external services; deselected by default",
 ]
-addopts = "--strict-markers --allow-hosts=127.0.0.1,localhost --cov=energy_lakehouse --cov-report=term-missing --cov-fail-under=80 -m 'not integration'"
+addopts = "--strict-markers --allow-hosts=127.0.0.1,localhost --cov=energy_lakehouse --cov-report=term-missing --cov-fail-under=95 -m 'not integration'"

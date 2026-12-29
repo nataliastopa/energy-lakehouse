@@ -14,8 +14,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import cast
 
 import pytest
+import requests
 from py4j.protocol import Py4JJavaError
 from pyspark.errors import SparkRuntimeException
 from pyspark.sql import DataFrame, SparkSession
@@ -95,7 +97,9 @@ def _pages(report: PseReport, *pages: list[Row]) -> list[str]:
 
 
 def _ingest_pse(report: PseReport, pages: list[str]) -> None:
-    http = HttpClient(_PagesSession(pages), sleep=lambda _: None)
+    # HttpClient uses only get(), so the fake does not implement the rest of Session.
+    session = cast(requests.Session, _PagesSession(pages))
+    http = HttpClient(session, sleep=lambda _: None)
     fetch_business_date(http, report.row_model, BUSINESS_DATE)
 
 

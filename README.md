@@ -135,7 +135,7 @@ flowchart LR
   [ADR 0023](docs/adr/0023-prod-release.md)).
 - **Monitoring.** Failed Databricks jobs send an email; failed Airflow tasks send an ntfy push
   ([ADR 0020](docs/adr/0020-alerts.md)).
-- **Tests and CI.** As of 2026-12-29, 949 pytest tests pass with 96.68% coverage (minimum 80%),
+- **Tests and CI.** As of 2026-12-29, 949 pytest tests pass with 96.68% coverage (minimum 95%),
   including local Spark tests;
   DAG tests run in the Airflow image. CI runs `make lint`, `make test`, `dbt parse`, all
   pre-commit hooks (terraform validate, sqlfluff) and a gitleaks scan of the full Git history,

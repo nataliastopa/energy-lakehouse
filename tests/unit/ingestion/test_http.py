@@ -25,7 +25,7 @@ def test_returns_body_unchanged_with_timeout(session, sleep) -> None:
 
     assert body == BODY
     assert session.timeouts == [REQUEST_TIMEOUT_SECONDS]
-    assert REQUEST_TIMEOUT_SECONDS == (5, 30)
+    assert REQUEST_TIMEOUT_SECONDS == (5.0, 30.0)
     assert sleep.calls == []
 
 

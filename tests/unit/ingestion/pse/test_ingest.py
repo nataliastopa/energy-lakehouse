@@ -13,6 +13,7 @@ from energy_lakehouse.ingestion.pse.ingest import REPORTS, ingest_business_date
 from energy_lakehouse.ingestion.pse.models import HisWlkCalRow, RcePlnRow
 from energy_lakehouse.ingestion.pse.schedule import compute_business_date
 from energy_lakehouse.ingestion.storage import RawRun
+from energy_lakehouse.raw_layout import Environment
 from energy_lakehouse.timeutils import parse_iso_utc_datetime
 
 PSE_FIXTURES = Path(__file__).parents[3] / "fixtures" / "pse"
@@ -135,7 +136,8 @@ def test_next_step_fetches_the_rejected_business_date(
 ) -> None:
     session.add(build_report_url(REPORTS[report], business_date), *[b'{"value":[]}'] * 2)
 
-    for environment, target in (("dev", "airflow-ingest-pse"), ("prod", "prod-ingest")):
+    targets: dict[Environment, str] = {"dev": "airflow-ingest-pse", "prod": "prod-ingest"}
+    for environment, target in targets.items():
         with pytest.raises(SourceIncompleteError) as excinfo:
             ingest_business_date(http, files, RawRun(environment, RUN_ID), report, business_date)
 

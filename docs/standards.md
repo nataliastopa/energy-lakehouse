@@ -479,8 +479,11 @@ read the file for the exact settings.
   (`ERA`), security checks (`S`, including `try`/`except`/`pass`), missing annotations and `Any` in
   signatures (`ANN`), banned relative imports (`TID`), complexity (`C90`) and pylint (`PL`). Tests
   have a few relaxed rules, listed under `per-file-ignores`.
-- **mypy**: strict mode over `src/`, with the `pydantic.mypy` plugin so `BaseSettings` subclasses
-  type-check. Tests are not type-checked.
+- **mypy**: strict mode over `src/`, `tests/` and `airflow/check_timezone.py`, with the
+  `pydantic.mypy` plugin so `BaseSettings` subclasses type-check. Test functions need no annotations.
+  DAG files and DAG tests are not type-checked: Airflow is not in the project environment, and its
+  own type definitions reject valid DAG code, such as `skip_on_exit_code=None`. The DAG tests cover
+  them instead.
 - **pytest**: unknown markers fail the run; tests marked `integration` are deselected by default;
   network access is blocked except to localhost (`pytest-socket`); coverage below the configured
   threshold fails the run.

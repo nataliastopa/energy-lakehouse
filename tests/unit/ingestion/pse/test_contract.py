@@ -71,10 +71,10 @@ def test_missing_value_key_raises() -> None:
 
 def test_value_that_is_not_a_list_raises() -> None:
     payload = load_payload("rce-pln_2026-10-15.json")
-    payload["value"] = payload["value"][0]
+    broken: dict[str, object] = {**payload, "value": payload["value"][0]}
 
     with pytest.raises(SourceSchemaError, match="'value'"):
-        validate_rows(payload, RcePlnRow)
+        validate_rows(broken, RcePlnRow)
 
 
 def test_top_level_array_raises() -> None:

@@ -2,7 +2,7 @@ import csv
 import io
 import re
 import zipfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -61,7 +61,7 @@ def test_parses_last_modified_as_utc(value, expected) -> None:
     parsed = parse_last_modified({"last-modified": value})
 
     assert parsed == expected
-    assert parsed.utcoffset().total_seconds() == 0
+    assert parsed.utcoffset() == timedelta(0)
 
 
 def test_missing_last_modified_breaks_the_contract() -> None:
