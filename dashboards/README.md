@@ -1,7 +1,8 @@
 # Energy prices dashboard
 
 An AI/BI dashboard on the gold marts, deployed with the bundle (ADR 0017). It is built once in
-the Databricks UI from this spec, then exported into the repository. The SQL in `datasets/` is the
+the Databricks UI from this spec, then exported into the repository; displayed names and texts are
+edited in the exported JSON (section 6). The SQL in `datasets/` is the
 source of each dataset; the exported `energy_prices.lvdash.json` must contain the same queries.
 
 Costs and prices are the energy component only: RCE plus excise and VAT, without seller margin or
@@ -183,7 +184,7 @@ https://github.com/databricks/cli/blob/v1.23.0/cmd/bundle/generate/dashboard.go
 
 `bundle deploy` fails when the dashboard in the workspace differs from the local JSON.
 
-Rule for every change:
+Rule for every change made in the UI:
 
 1. Edit the dashboard in the UI.
 2. `databricks bundle generate dashboard --resource energy_prices --force`, then review the JSON
@@ -196,3 +197,20 @@ Rule for every change:
 5. `databricks bundle deploy -t dev` again; it must show 0 changed.
 
 Sources: ADR 0017, A8-A12 and A13-A16.
+
+## 6. Change names or texts in the JSON
+
+Only for displayed names, number formats and text widgets (ADR 0017, A17-A20). Anything else goes
+through the UI as in section 5.
+
+1. Edit `dashboards/energy_prices.lvdash.json` and the matching text in this file, run `make test`
+   and commit. The later steps compare with the commit, and a re-sync overwrites the file.
+2. `databricks bundle deploy -t dev`, without `--force`. "Modified remotely" means that someone
+   edited the dashboard in the UI and that edit would be lost: stop, re-sync as in section 5 and
+   put the names from the commit back into the new JSON. Continue only if the plan updates the
+   dashboard, not if it recreates or deletes it.
+3. Look at every chart: a field that Databricks does not recognize may be ignored without an
+   error.
+4. `databricks bundle deploy -t dev` again; it must show 0 changed.
+5. `databricks bundle generate dashboard --resource energy_prices --force`; `git diff` must show no
+   change in the JSON. If it does, review the difference and commit the exported version.

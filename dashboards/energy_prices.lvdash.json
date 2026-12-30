@@ -718,12 +718,20 @@
               },
               "encodings": {
                 "x": {
+                  "axis": {
+                    "title": "Appliance"
+                  },
+                  "displayName": "Appliance",
                   "fieldName": "appliance",
                   "scale": {
                     "type": "categorical"
                   }
                 },
                 "y": {
+                  "axis": {
+                    "title": "Average saving (PLN per cycle)"
+                  },
+                  "displayName": "Average saving (PLN per cycle)",
                   "fieldName": "sum(avg_savings_pln_per_cycle)",
                   "scale": {
                     "type": "quantitative"
@@ -785,15 +793,19 @@
               "encodings": {
                 "columns": [
                   {
+                    "displayName": "Appliance",
                     "fieldName": "appliance"
                   },
                   {
+                    "displayName": "Average saving (PLN per cycle)",
                     "fieldName": "avg_savings_pln_per_cycle"
                   },
                   {
+                    "displayName": "Estimated yearly saving (PLN, one cycle per day)",
                     "fieldName": "estimated_yearly_savings_pln"
                   },
                   {
+                    "displayName": "Days in the average",
                     "fieldName": "business_date_count"
                   }
                 ]
@@ -812,10 +824,33 @@
         },
         {
           "position": {
-            "height": 6,
+            "height": 2,
             "width": 12,
             "x": 0,
             "y": 9
+          },
+          "widget": {
+            "name": "yearly-estimate-note",
+            "spec": {
+              "encodings": {
+                "text": {
+                  "fields": [],
+                  "lines": [
+                    "Estimate, not a forecast: the average saving in the selected date range times 365. It assumes each appliance runs once every day; fewer cycles save proportionally less. Energy component only (RCE, excise, VAT)."
+                  ]
+                }
+              },
+              "version": 1,
+              "widgetType": "text"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 12,
+            "x": 0,
+            "y": 11
           },
           "widget": {
             "name": "daily-gross-energy-price-pln-kwh",
@@ -852,20 +887,30 @@
               },
               "encodings": {
                 "x": {
+                  "axis": {
+                    "title": "Date"
+                  },
+                  "displayName": "Date",
                   "fieldName": "daily(business_date)",
                   "scale": {
                     "type": "temporal"
                   }
                 },
                 "y": {
+                  "axis": {
+                    "title": "Gross price (PLN/kWh)"
+                  },
                   "fields": [
                     {
+                      "displayName": "Daily minimum",
                       "fieldName": "sum(min_energy_price_gross_pln_per_kwh)"
                     },
                     {
+                      "displayName": "Daily average",
                       "fieldName": "sum(avg_energy_price_gross_pln_per_kwh)"
                     },
                     {
+                      "displayName": "Daily maximum",
                       "fieldName": "sum(max_energy_price_gross_pln_per_kwh)"
                     }
                   ],
@@ -891,7 +936,7 @@
             "height": 6,
             "width": 6,
             "x": 0,
-            "y": 15
+            "y": 17
           },
           "widget": {
             "name": "avg-price-local-hour-pln-kwh",
@@ -920,12 +965,20 @@
               },
               "encodings": {
                 "x": {
+                  "axis": {
+                    "title": "Local hour (Europe/Warsaw)"
+                  },
+                  "displayName": "Local hour (Europe/Warsaw)",
                   "fieldName": "local_hour",
                   "scale": {
                     "type": "categorical"
                   }
                 },
                 "y": {
+                  "axis": {
+                    "title": "Average gross price (PLN/kWh)"
+                  },
+                  "displayName": "Average gross price (PLN/kWh)",
                   "fieldName": "sum(avg_energy_price_gross_pln_per_kwh)",
                   "scale": {
                     "type": "quantitative"
@@ -949,7 +1002,7 @@
             "height": 6,
             "width": 6,
             "x": 6,
-            "y": 15
+            "y": 17
           },
           "widget": {
             "name": "start-hour-cheapest-window",
@@ -982,18 +1035,27 @@
               },
               "encodings": {
                 "color": {
+                  "displayName": "Appliance",
                   "fieldName": "appliance",
                   "scale": {
                     "type": "categorical"
                   }
                 },
                 "x": {
+                  "axis": {
+                    "title": "Start hour (Europe/Warsaw)"
+                  },
+                  "displayName": "Start hour (Europe/Warsaw)",
                   "fieldName": "start_local_hour",
                   "scale": {
                     "type": "categorical"
                   }
                 },
                 "y": {
+                  "axis": {
+                    "title": "Number of cheapest windows"
+                  },
+                  "displayName": "Number of cheapest windows",
                   "fieldName": "sum(window_start_count)",
                   "scale": {
                     "type": "quantitative"
@@ -1017,7 +1079,7 @@
             "height": 6,
             "width": 12,
             "x": 0,
-            "y": 21
+            "y": 23
           },
           "widget": {
             "name": "daily-price-vs-renewable-share",
@@ -1046,12 +1108,23 @@
               },
               "encodings": {
                 "x": {
+                  "axis": {
+                    "title": "PV and wind share of demand"
+                  },
+                  "displayName": "PV and wind share of demand",
                   "fieldName": "renewable_share",
+                  "format": {
+                    "type": "number-percent"
+                  },
                   "scale": {
                     "type": "quantitative"
                   }
                 },
                 "y": {
+                  "axis": {
+                    "title": "Average gross price (PLN/kWh)"
+                  },
+                  "displayName": "Average gross price (PLN/kWh)",
                   "fieldName": "avg_energy_price_gross_pln_per_kwh",
                   "scale": {
                     "type": "quantitative"
@@ -1075,7 +1148,7 @@
             "height": 6,
             "width": 12,
             "x": 0,
-            "y": 27
+            "y": 29
           },
           "widget": {
             "name": "average-pv-wind-price-local-hour",
@@ -1122,6 +1195,10 @@
             "spec": {
               "encodings": {
                 "x": {
+                  "axis": {
+                    "title": "Local hour (Europe/Warsaw)"
+                  },
+                  "displayName": "Local hour (Europe/Warsaw)",
                   "fieldName": "local_hour",
                   "scale": {
                     "type": "categorical"
@@ -1129,15 +1206,20 @@
                 },
                 "y": {
                   "primary": {
+                    "axis": {
+                      "title": "Average generation (MW)"
+                    },
                     "layers": [
                       {
                         "encodings": {
                           "value": {
                             "fields": [
                               {
+                                "displayName": "PV (MW)",
                                 "fieldName": "sum(avg_pv_generation_mw)"
                               },
                               {
+                                "displayName": "Wind (MW)",
                                 "fieldName": "sum(avg_wind_generation_mw)"
                               }
                             ]
@@ -1152,12 +1234,16 @@
                     }
                   },
                   "secondary": {
+                    "axis": {
+                      "title": "Average gross price (PLN/kWh)"
+                    },
                     "layers": [
                       {
                         "encodings": {
                           "value": {
                             "fields": [
                               {
+                                "displayName": "Gross price (PLN/kWh)",
                                 "fieldName": "sum(avg_energy_price_gross_pln_per_kwh)"
                               }
                             ]
@@ -1190,7 +1276,7 @@
             "height": 6,
             "width": 12,
             "x": 0,
-            "y": 33
+            "y": 35
           },
           "widget": {
             "name": "daily-wind-speed-vs-wind-generation",
@@ -1219,12 +1305,20 @@
               },
               "encodings": {
                 "x": {
+                  "axis": {
+                    "title": "Average wind speed (m/s)"
+                  },
+                  "displayName": "Average wind speed (m/s)",
                   "fieldName": "avg_wind_speed_ms",
                   "scale": {
                     "type": "quantitative"
                   }
                 },
                 "y": {
+                  "axis": {
+                    "title": "Average wind generation (MW)"
+                  },
+                  "displayName": "Average wind generation (MW)",
                   "fieldName": "avg_wind_generation_mw",
                   "scale": {
                     "type": "quantitative"
@@ -1240,6 +1334,29 @@
               },
               "version": 3,
               "widgetType": "scatter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 2,
+            "width": 12,
+            "x": 0,
+            "y": 41
+          },
+          "widget": {
+            "name": "imgw-attribution",
+            "spec": {
+              "encodings": {
+                "text": {
+                  "fields": [],
+                  "lines": [
+                    "Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone."
+                  ]
+                }
+              },
+              "version": 1,
+              "widgetType": "text"
             }
           }
         }

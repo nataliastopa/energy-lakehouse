@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-10)
+Accepted (amended 2026-12-29)
 
 ## Date
 
@@ -183,3 +183,28 @@ Reported by the admin:
   dashboard in place: 1 changed, no recreate, same ID. A second deploy showed 0 changed. So after a
   UI edit and a re-sync, `--force` is needed and updated in place here, unlike the recreate in
   A9; reading the plan first (A12) still applies.
+
+### 2026-12-29: names and texts edited in the JSON
+
+- A17. Displayed names, number formats and text widgets are now edited directly in
+  `energy_prices.lvdash.json`. Option 3 was rejected because the format would have been guessed.
+  Here nothing is written from scratch: the exported file stays the base, and the added fields
+  follow published examples (A18). In return, all names change in one reviewed diff, and comparing
+  the JSON before and after shows that nothing else changed.
+- A18. Sources of the fields. `displayName`, table columns, series names and
+  `format: number-percent`:
+  [Databricks widget guide](https://github.com/databricks/databricks-agent-skills/blob/main/plugins/databricks/claude/skills/databricks-aibi-dashboards/references/1-widget-specifications.md).
+  `axis.title` on bar and scatter charts:
+  [Databricks sample dashboard](https://github.com/databricks/bundle-examples/blob/main/knowledge_base/dashboard_nyc_taxi/src/nyc_taxi_trip_analysis.lvdash.json).
+  Series names and axis titles in a version 2 combo chart: only a
+  [third-party export](https://github.com/orne-eng/orne-eng/blob/main/databricks/Emissions%20Dashboard.lvdash.json);
+  the guide describes version 1. The text widgets copy the one already in the file.
+- A19. Queries, aggregations, filters, datasets, chart types and titles are unchanged. The widgets
+  below the new text about the yearly saving move down by its height, 2 rows; their size, column
+  and order stay.
+- A20. This narrows A12: new datasets, fields, charts and filters are still made in the UI and
+  exported. Tests check that every charted field and axis has a name and that both texts equal
+  `dashboards/README.md`.
+- Not verified until the next dev deploy: that every name is drawn, including `axis.title` on the
+  line chart, for which no example was found, that the percent format works
+  on the X axis of the scatter chart, and that a new export returns the same JSON.

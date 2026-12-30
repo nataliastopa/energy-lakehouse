@@ -365,8 +365,9 @@ exception needs an ADR with its reasoning before the code is written.
 - dbt: the bundle job `gold-{env}`, a `dbt_task` on serverless with SQL on the warehouse,
   deployed with the same `bundle deploy` ([ADR 0015](adr/0015-dbt-on-databricks.md)).
 - Dashboard: built in the AI/BI editor, exported with `bundle generate dashboard --bind` and
-  deployed with the same `bundle deploy` ([ADR 0017](adr/0017-dashboard-in-bundle.md)), to dev
-  only ([ADR 0023](adr/0023-prod-release.md), amendment 2026-11-11).
+  deployed with the same `bundle deploy`; displayed names and texts are edited in the exported
+  JSON ([ADR 0017](adr/0017-dashboard-in-bundle.md)), to dev only
+  ([ADR 0023](adr/0023-prod-release.md), amendment 2026-11-11).
 - Release: a clean `main` commit tagged `vX.Y.Z`, deployed to dev and checked there first, then to
   prod from the same commit; prod runs are started by hand ([ADR 0023](adr/0023-prod-release.md)).
 

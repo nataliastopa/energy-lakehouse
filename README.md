@@ -13,7 +13,7 @@ At a glance:
 - Data sources: PSE prices and generation; IMGW weather from the monthly archive.
 - Pipeline: Airflow -> Unity Catalog raw -> PySpark bronze/silver -> dbt gold -> AI/BI dashboard.
 - Dev and prod with separate service principals; prod released from annotated tags (see Releases).
-- Quality: 949 tests, CI on every pull request and push to main, 25 ADRs.
+- Quality: 953 tests, CI on every pull request and push to main, 25 ADRs.
 - Result: shifting a dishwasher, washing machine or dryer to the cheapest window saved on average
   about 0.23-0.45 PLN per cycle over about 2.4 years of data.
 
@@ -99,7 +99,7 @@ flowchart LR
 | PySpark on serverless | Bronze and silver jobs; tested locally on the same Spark version, 4.2.0 | [0010](docs/adr/0010-spark-runtime-and-local-tests.md) |
 | Databricks Asset Bundles | Jobs, the project wheel and the dashboard deployed from the repository | [0011](docs/adr/0011-databricks-job-deployment.md) |
 | dbt Core on a SQL warehouse | Gold models, seeds with sourced tariffs, tests | [0015](docs/adr/0015-dbt-on-databricks.md) |
-| AI/BI dashboard | Built in the editor, exported to JSON, drift-tested | [0017](docs/adr/0017-dashboard-in-bundle.md) |
+| AI/BI dashboard | Built in the editor, exported to JSON, names edited there, drift-tested | [0017](docs/adr/0017-dashboard-in-bundle.md) |
 
 ## Engineering highlights
 
@@ -137,7 +137,7 @@ flowchart LR
   [ADR 0023](docs/adr/0023-prod-release.md)).
 - **Monitoring.** Failed Databricks jobs send an email; failed Airflow tasks send an ntfy push
   ([ADR 0020](docs/adr/0020-alerts.md)).
-- **Tests and CI.** As of 2026-12-29, 949 pytest tests pass with 96.68% coverage (minimum 95%),
+- **Tests and CI.** As of 2026-12-29, 953 pytest tests pass with 96.68% coverage (minimum 95%),
   including local Spark tests. CI runs `make lint`, `make test`, `dbt parse`, all
   pre-commit hooks (terraform validate, sqlfluff) and a gitleaks scan of the full Git history,
   and in a separate job builds the Airflow image and runs the DAG tests in it, with no cloud

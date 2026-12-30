@@ -1,4 +1,6 @@
 import json
+import re
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -6,6 +8,8 @@ import pytest
 DASHBOARDS = Path(__file__).parents[2] / "dashboards"
 DASHBOARD_JSON = DASHBOARDS / "energy_prices.lvdash.json"
 DATASET_SQL = DASHBOARDS / "datasets"
+DASHBOARD_SPEC = DASHBOARDS / "README.md"
+AXES = ("x", "y", "primary", "secondary")
 
 
 # Keyed by displayName: the JSON's name is a generated ID, the displayName is the file stem.
@@ -70,3 +74,82 @@ def test_duplicate_dataset_names_are_rejected() -> None:
 
     with pytest.raises(ValueError, match="duplicate dataset displayName"):
         dataset_queries(serialized)
+
+
+# Filters are left out: they show their title, not the field name.
+def chart_encodings(serialized_dashboard: str) -> list[object]:
+    pages = json.loads(serialized_dashboard)["pages"]
+    specs = [item["widget"]["spec"] for page in pages for item in page["layout"]]
+    return [spec["encodings"] for spec in specs if not spec["widgetType"].startswith("filter-")]
+
+
+def widget_texts(serialized_dashboard: str) -> list[str]:
+    pages = json.loads(serialized_dashboard)["pages"]
+    specs = [item["widget"]["spec"] for page in pages for item in page["layout"]]
+    return [
+        "".join(spec["encodings"]["text"]["lines"])
+        for spec in specs
+        if spec["widgetType"] == "text"
+    ]
+
+
+def unnamed_fields(node: object) -> Iterator[str]:
+    if isinstance(node, dict):
+        if "fieldName" in node and not node.get("displayName"):
+            yield node["fieldName"]
+        for value in node.values():
+            yield from unnamed_fields(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from unnamed_fields(value)
+
+
+# An axis with several series, or one side of a combo chart, has no fieldName of its own.
+def untitled_axes(node: object) -> Iterator[str]:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            is_axis = key in AXES and isinstance(value, dict) and "scale" in value
+            if is_axis and not value.get("axis", {}).get("title"):
+                yield key
+            yield from untitled_axes(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from untitled_axes(value)
+
+
+def test_every_charted_field_and_axis_has_a_displayed_name() -> None:
+    encodings = chart_encodings(DASHBOARD_JSON.read_text(encoding="utf-8"))
+
+    assert list(unnamed_fields(encodings)) == []
+    assert list(untitled_axes(encodings)) == []
+
+
+def test_missing_and_empty_displayed_names_are_found_at_any_depth() -> None:
+    encodings = {
+        "x": {"fieldName": "a", "displayName": "A"},
+        "y": {"primary": {"layers": [{"fields": [{"fieldName": "b"}]}]}},
+        "color": {"fieldName": "c", "displayName": ""},
+    }
+
+    assert list(unnamed_fields(encodings)) == ["b", "c"]
+
+
+def test_missing_and_empty_axis_titles_are_found_at_any_depth() -> None:
+    encodings = {
+        "x": {"scale": {}, "axis": {"title": "X"}},
+        "y": {"primary": {"scale": {}}, "secondary": {"scale": {}, "axis": {"title": ""}}},
+        "color": {"scale": {}},
+    }
+
+    assert list(untitled_axes(encodings)) == ["primary", "secondary"]
+
+
+def test_text_widgets_contain_the_texts_required_by_the_spec() -> None:
+    spec = DASHBOARD_SPEC.read_text(encoding="utf-8")
+    required = [
+        " ".join(text.split()) for text in re.findall(r'Add a text widget[^"]*"([^"]+)"', spec)
+    ]
+    shown = widget_texts(DASHBOARD_JSON.read_text(encoding="utf-8"))
+
+    assert len(required) == 2
+    assert [text for text in required if text not in shown] == []
