@@ -27,6 +27,8 @@ Observations from real PSE API v2 responses for `rce-pln` and `his-wlk-cal` are 
 ## Decision
 
 - `dtime_utc` is the only time field we parse. `dtime`, `period` and `period_utc` are never parsed.
+  (Later, `publication_ts_utc` is parsed too: [ADR 0014](0014-silver-energy-price.md), decision 2
+  and amendment 2026-12-29.)
 - `dtime_utc` marks the end of a 15-minute period: `period_start_utc = dtime_utc - 15 minutes`.
 - The client always follows `nextLink` until it is absent.
 - Expected periods per `business_date` are derived from the length of that day in Europe/Warsaw

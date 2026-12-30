@@ -12,9 +12,9 @@ Identifiers redacted before publication (2026-11-11).
 
 ## Context
 
-AGENTS.md described the pipeline as PSE and IMGW APIs -> ADLS (raw) -> Databricks. Issue #11 tested
-whether our Databricks workspace can read ADLS Gen2 at all. Test resources were temporary and have
-been deleted.
+The original plan described the pipeline as PSE and IMGW APIs -> ADLS (raw) ->
+Databricks. Issue #11 tested whether our Databricks workspace can read ADLS Gen2 at all. Test
+resources were temporary and have been deleted.
 
 Environment:
 
@@ -61,7 +61,7 @@ The Databricks SDK and Azure SDK are not dependencies of this project (not in `u
      limits are tied to that account, and raw is not available to tools outside Databricks without
      going through Databricks.
    - Airflow needs a Databricks token and the Databricks SDK as a new dependency.
-   - The ADLS step in the documented architecture (AGENTS.md) would be replaced.
+   - The ADLS step in the original architecture would be replaced.
 
 2. **Raw in ADLS**, pulled into Databricks over HTTPS from Python, as in test C.
    - Keeps the documented architecture and keeps raw outside Databricks, in our own Azure storage.

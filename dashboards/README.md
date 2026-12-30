@@ -28,18 +28,18 @@ Parameters, defined in each dataset that uses them:
 
 | Parameter | Type | Used in | Default |
 | --- | --- | --- | --- |
-| `date_range` | Date, range | `savings_per_appliance`, `daily_gross_price`, `avg_price_by_local_hour`, `cheapest_start_hours` | `.min` = `now-90d/d`, `.max` = `now/d` |
+| `date_range` | Date, range | `savings_per_appliance`, `daily_gross_price`, `avg_price_by_local_hour`, `cheapest_start_hours` | fixed dates, replaced by the default of the **Date range** filter |
 | `appliance` | String, **Allow multiple selections** | `savings_per_appliance`, `cheapest_start_hours` | empty (all appliances) |
 
-Type the relative default into the default value field rather than picking dates in the
-calendar. Run each dataset once with its defaults before building widgets.
+Run each dataset once with its defaults before building widgets.
 
 ## 2. Filters
 
 Add both at the top of the canvas.
 
 1. **Date range**: filter type *Date range picker*. Under **Parameters**, connect
-   `date_range` of all four datasets that define it.
+   `date_range` of all four datasets that define it. Type the default as `now-90d/d` to `now/d`
+   rather than picking dates in the calendar.
 2. **Appliance**: filter type *Multiple values*. Under **Fields**, choose `appliances.appliance`
    (the list of values). Under **Parameters**, connect `appliance` of `savings_per_appliance` and
    `cheapest_start_hours`.
