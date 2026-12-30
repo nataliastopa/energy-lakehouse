@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-12-28). ADR 0025 replaces the start of the silver weather range (B5).
+Accepted (amended 2026-12-30). ADR 0025 replaces the start of the silver weather range (B5).
 
 Identifiers redacted before publication (2026-11-11).
 
@@ -181,12 +181,12 @@ the Free Edition quota with dev (F4).
 
 ### 2026-11-11: first prod release and load results
 
-- C1. Release `v1.0.0` (tag on `c710a87`): `databricks bundle deploy -t prod` from the checked-out
+- C1. Release `v1.0.0`: `databricks bundle deploy -t prod` from the checked-out
   tag passed despite `git.branch: main`, because the detached HEAD skips the branch check (A3,
   now verified). It created 6 resources (`bronze-prod`, `silver-prod`, `gold-prod` and their
   permissions) and no dashboard (A4). This also confirms the deployer can run jobs as the prod
   transform principal (decision 1, F6).
-- C2. Release `v1.0.1` (tag on `c442111`, silver weather without the current-hour table, B4): dev
+- C2. Release `v1.0.1` (silver weather without the current-hour table, B4): dev
   deployed from `main` first, then prod from the tag (decision 3): 0 resource changes, a new wheel.
 - C3. `make airflow-profile PROFILE_ENV=prod` (B1): the file is mode 600 in a mode-700 directory
   excluded from Time Machine. The value it prints is the secret id, not the secret; `grep` for it
@@ -216,3 +216,13 @@ the Free Edition quota with dev (F4).
   7 days back as in B5, and `dbt build` fails when a business date is missing between two others.
   After a break, a single `make prod-run` is no longer enough: follow
   [ADR 0013](0013-transform-trigger.md), G6.
+
+### 2026-12-30: no weather mart rows and no further runs
+
+- G1. `mart_weather_vs_generation` should be empty on prod, although its tests passed (C5): an empty
+  table has no rows to fail. The archive then ended on 2026-10-31 (ADR 0021, dev runs), generation
+  starts on 2026-11-04 (C4), and the mart joins the two by hour. Inferred, because the admin has
+  no `SELECT` on prod (C6).
+- G2. No further release or prod run is planned. The secret for prod runs is deleted
+  ([ADR 0007](0007-airflow-runtime.md#amendments)); prod stays on `v1.0.2` with the data of
+  2026-11-11.

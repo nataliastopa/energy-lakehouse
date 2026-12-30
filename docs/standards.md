@@ -344,8 +344,10 @@ exception needs an ADR with its reasoning before the code is written.
 
 1. **Raw is immutable.** Files in the raw volume are only ever added; nothing overwrites or deletes
    them.
-2. **Every run is idempotent.** Two runs for the same `logical_date` produce identical table state,
-   and a test proves it.
+2. **Every run is idempotent.** Two runs for the same `logical_date` over the same raw files produce
+   identical bronze and silver tables. The proof is a repeated run on dev, compared row by row
+   ([ADR 0010](adr/0010-spark-runtime-and-local-tests.md#amendments)), not an automated test. A
+   change to a MERGE, its keys or run selection needs this check again.
 3. **Time in silver and gold is UTC.** Local time appears only in columns with the `_local` suffix.
 4. **Layers do not skip.** Gold reads only from silver (through staging); silver reads only from
    bronze.
@@ -573,7 +575,7 @@ Configured in the GitHub repository settings (Rules); check it with
 
 These rules have no automated check; the reviewer is responsible for them:
 
-- Directory boundaries and architecture invariants, including idempotency tests.
+- Directory boundaries and architecture invariants, including idempotency (invariant 2).
 - PySpark, dbt and Airflow conventions until their tooling exists.
 - Naming rules for columns, dbt models and Terraform resources.
 - The dependency allowlist and the ADR requirement for new libraries.

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-11-11). The `ingest_imgw` DAG is removed by ADR 0024.
+Accepted (amended 2026-12-30). The `ingest_imgw` DAG is removed by ADR 0024.
 ADR 0025 replaces the backfill DAG planned for station-year files (decision 5).
 
 Identifiers redacted before publication (2026-11-11).
@@ -606,6 +606,19 @@ None. Decision 3 was the last open point; it is settled by the spike (F33).
 - B3. The triggerer: `docker-compose.yml` has no triggerer service, no DAG uses a deferrable
   operator, and the run in B1 completed without one. Whether Airflow 3.3.2 needs it for
   anything else was not investigated further, because nothing in this project depends on it.
+
+### 2026-12-30: the secrets are not renewed
+
+- C1. Dev: the secret from F36 expires on 2027-02-03 and is not renewed. Airflow is switched off by
+  then, and dev is not refreshed any more.
+- C2. Prod: the secret for manual prod runs (ADR 0023, B1) was deleted on 2026-12-30, together with
+  its profile file. The prod jobs and tables were not deleted.
+- C3. To resume, create new secrets: for dev, delete the old secret if it is still listed, remove
+  `~/.config/energy-lakehouse/airflow.databrickscfg` and run `make airflow-profile`; for prod, run
+  `make airflow-profile PROFILE_ENV=prod`. After a longer break, fill the PSE gaps as in ADR 0013,
+  G1 to G7. The scheduled ingest does not return to a closed IMGW year: see
+  [the yearly instructions](../imgw-year-end.md) and, for prod, ADR 0025, Consequences.
+- C4. Without runs, Databricks may delete the inactive Free Edition account (ADR 0003).
 
 ## Sources
 

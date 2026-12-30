@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-12-29)
+Accepted (amended 2026-12-30)
 
 ## Date
 
@@ -208,3 +208,9 @@ Reported by the admin:
 - Not verified until the next dev deploy: that every name is drawn, including `axis.title` on the
   line chart, for which no example was found, that the percent format works
   on the X axis of the scatter chart, and that a new export returns the same JSON.
+
+### 2026-12-30: names and texts checked on dev
+
+- A21. Closes the open points after A20. After the dev deploy, every name is drawn, including the
+  axis titles of the line chart, and the X axis of the scatter chart shows percentages. The
+  dashboard JSON read back from the workspace equals `energy_prices.lvdash.json`.

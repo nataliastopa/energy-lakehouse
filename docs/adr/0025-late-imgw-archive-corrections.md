@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-12-29)
+Accepted (amended 2026-12-30)
 
 ## Date
 
@@ -111,3 +111,10 @@ Checked 2026-12-29.
   and `run_id` bronze already holds. That is safe because one run directory is one MERGE.
 - B4. The row counts before and after the MERGE serve only the log line. `merge()` in PySpark 4.2.0
   returns nothing, so they cannot simply come from its result. Their cost was not measured.
+
+### 2026-12-30: 2026 is not closed
+
+- C1. The load and check planned for February 2027, and the comparison with the station-year files
+  (Consequences), will not be done, because the dev secret is not renewed
+  ([ADR 0007](0007-airflow-runtime.md#amendments)). Corrections that IMGW publishes after the last
+  dev run do not reach silver.

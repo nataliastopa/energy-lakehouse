@@ -6,9 +6,12 @@ one last load and one check. Background: [ADR 0025](adr/0025-late-imgw-archive-c
 
 **When:** between about 5 and 15 February, once that day's `transform` has finished. Not earlier,
 because IMGW replaced `2025_01_s.zip` as late as 2026-02-05. Not later, because IMGW removes the
-monthly files of a closed year; the files that replaced them for 2025 are dated 2026-02-17. In 2027,
-first renew the dev secret, which expires on 2027-02-03 ([ADR 0007](adr/0007-airflow-runtime.md),
-F36). The steps are for dev; prod is covered in ADR 0025.
+monthly files of a closed year; the files that replaced them for 2025 are dated 2026-02-17. The
+steps are for dev; prod is covered in ADR 0025.
+
+**Not planned for 2026.** The dev secret expires on 2027-02-03 and is not renewed, and the prod
+secret was deleted on 2026-12-30 ([ADR 0007](adr/0007-airflow-runtime.md#amendments)). To resume,
+create new secrets first.
 
 ## 1. Load the closed year for the last time
 

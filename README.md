@@ -19,8 +19,8 @@ At a glance:
 
 ## Result
 
-Average saving per cycle over 880 business dates (about 2.4 years, 2024-06-14 to 2026-11-10) of
-dev data, from `mart_shift_savings`
+Average saving per cycle over 880 business dates (about 2.4 years, 2024-06-14 to 2026-11-10,
+checked 2026-12-30) of dev data, from `mart_shift_savings`
 ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md), amendment A3):
 
 | Appliance | Average saving per cycle | Min | Max |
@@ -37,19 +37,22 @@ times (dishwasher 19:00, washing machine 17:00, tumble dryer 18:00) are syntheti
 these figures are the energy component only, not a bill.
 
 The daily average price falls as the share of PV and wind in demand rises: the correlation is
--0.586 over 878 business dates, from `mart_price_vs_renewables`
-([ADR 0019](docs/adr/0019-gold-price-vs-renewables.md), amendment A2).
+-0.586 over 878 business dates of dev data (2024-06-14 to 2026-11-08, checked 2026-12-30), from
+`mart_price_vs_renewables`
+([ADR 0019](docs/adr/0019-gold-price-vs-renewables.md), amendment A2). Over the 929
+dates up to 2026-12-29 it is weaker, -0.539.
 
 IMGW weather explains wind generation: daily mean wind speed across IMGW synoptic stations
-correlates 0.859 with daily mean wind generation over 334 days (2026-01-01 to 2026-11-30, checked
-2026-12-29) with weather for every hour, from at least 40 stations on average, from
-`mart_weather_vs_generation` ([ADR 0022](docs/adr/0022-gold-weather-vs-generation.md), amendment
-A8).
+correlates 0.859 with daily mean wind generation over 334 days of dev data (2026-01-01 to
+2026-11-30, checked 2026-12-29) with weather for every hour, from at least 40 stations on average,
+from `mart_weather_vs_generation`
+([ADR 0022](docs/adr/0022-gold-weather-vs-generation.md), amendment A8).
 
 ![Dashboard: average saving per cycle by appliance, estimated yearly saving table, daily gross price, average price by local hour, cheapest window start hour by appliance, daily price vs renewable share, average PV, wind and price by local hour, wind speed vs wind generation](docs/images/dashboard.png)
 
-The dashboard opens on the last 90 days, so its averages differ from the table above. Its yearly
-saving is an estimate that assumes one cycle of each appliance every day.
+The screenshot of 2026-12-30 shows the last 90 days, the dashboard's default, so its averages differ
+from the 880-day results above; its weather points end on 2026-11-30. The yearly saving is an
+estimate that assumes one cycle of each appliance every day.
 
 ## Architecture
 
@@ -108,11 +111,13 @@ flowchart LR
   must have 92, 96 or 100 periods, or nothing is stored
   ([ADR 0002](docs/adr/0002-pse-time-paging-and-contract.md),
   [ADR 0005](docs/adr/0005-imgw-current-hour-contract.md)).
-- **Raw is immutable, every run idempotent.** Each run writes a new `run_id=` directory with a
-  `_SUCCESS` marker and never overwrites. Bronze is an insert-only MERGE; silver MERGEs PSE
-  data on `period_start_utc` and weather on station and hour. On dev, a repeated silver run
-  inserted 0 and updated 0 rows, and repeated bronze runs added 0 rows
-  ([ADR 0012](docs/adr/0012-bronze-design.md),
+- **Raw is immutable, bronze and silver loads can be repeated.** Each run writes a new `run_id=`
+  directory with a `_SUCCESS` marker and never overwrites. Bronze is an insert-only MERGE; silver
+  MERGEs PSE data on `period_start_utc` and weather on station and hour. On 2026-12-30 the day's
+  six bronze and silver steps were repeated on dev over the same raw files, and all eight tables
+  they write stayed identical, row by row. This is a one-time check, not a CI test
+  ([ADR 0010](docs/adr/0010-spark-runtime-and-local-tests.md#amendments),
+  [ADR 0012](docs/adr/0012-bronze-design.md),
   [ADR 0014](docs/adr/0014-silver-energy-price.md)).
 - **UTC everywhere, 23- and 25-hour days handled.** Only `dtime_utc` is parsed; local time exists
   only in `_local` display columns. Silver checks each day against the length of its Warsaw day and
@@ -121,8 +126,8 @@ flowchart LR
   ([ADR 0014](docs/adr/0014-silver-energy-price.md),
   [ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
 - **Decimal and negative prices.** Prices are `Decimal` from the API to `decimal(12,5)` in silver.
-  Negative prices are valid and pass through to costs; the lowest dev price is -1457.59 PLN/MWh
-  ([ADR 0014](docs/adr/0014-silver-energy-price.md)).
+  Negative prices are valid and pass through to costs; the lowest dev price is -1457.59 PLN/MWh,
+  checked 2026-12-30 ([ADR 0014](docs/adr/0014-silver-energy-price.md)).
 - **Least-privilege service principals.** The ingest principal can only read and write its own
   raw volume and run the jobs; the transform principal reads raw and writes bronze, silver and gold.
   What a stolen ingest secret could still do is in
@@ -137,16 +142,16 @@ flowchart LR
   [ADR 0023](docs/adr/0023-prod-release.md)).
 - **Monitoring.** Failed Databricks jobs send an email; failed Airflow tasks send an ntfy push
   ([ADR 0020](docs/adr/0020-alerts.md)).
-- **Tests and CI.** As of 2026-12-29, 953 pytest tests pass with 96.68% coverage (minimum 95%),
+- **Tests and CI.** As of 2026-12-30, 953 pytest tests pass with 96.68% coverage (minimum 95%),
   including local Spark tests. CI runs `make lint`, `make test`, `dbt parse`, all
   pre-commit hooks (terraform validate, sqlfluff) and a gitleaks scan of the full Git history,
   and in a separate job builds the Airflow image and runs the DAG tests in it, with no cloud
   credentials
   ([ADR 0004](docs/adr/0004-terraform-state-and-ci.md),
   [ADR 0010](docs/adr/0010-spark-runtime-and-local-tests.md)).
-- **dbt data tests and unit tests.** 89 data tests and 8 unit tests, among them the cheapest-window
-  logic on fixed 92- and 100-period days and hand-calculated gross prices and savings, run in every
-  gold build; seeds carry the statutory source of each tariff value
+- **dbt data tests and unit tests.** As of 2026-12-30, 89 data tests and 8 unit tests, among them
+  the cheapest-window logic on fixed 92- and 100-period days and hand-calculated gross prices and
+  savings, run in every gold build; seeds carry the statutory source of each tariff value
   ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
 
 ## How to run
@@ -226,8 +231,8 @@ ntfy push. The log says what is wrong and where (rows count from 0), and what to
   needs `python -m energy_lakehouse.transform manual`, and prod always needs
   `make prod-transform` ([ADR 0013](docs/adr/0013-transform-trigger.md),
   [ADR 0025](docs/adr/0025-late-imgw-archive-corrections.md)).
-- **Closing a year:** every February the previous year of the IMGW archive is loaded for the last
-  time and checked by hand: [docs/imgw-year-end.md](docs/imgw-year-end.md).
+- **Closing a year:** a closed year of the IMGW archive needs one last load and a check by hand the
+  next February: [docs/imgw-year-end.md](docs/imgw-year-end.md). This is not planned for 2026.
 
 Silver stays the second line of defence: it fails on an invalid value and quarantines an incomplete
 PSE day, in case ingestion missed one
@@ -250,9 +255,12 @@ PSE day, in case ingestion missed one
   gaps, and then stopped ([ADR 0024](docs/adr/0024-stop-imgw-current-hour.md)).
 - RCE is a stand-in: real dynamic tariffs follow TGE day-ahead prices, and costs leave out seller
   margin and distribution fees ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
-- Dev is scheduled daily in Airflow.
-- Prod is deployed from release tags (see Releases) and was loaded once with a 7-day window through
-  `make prod-ingest` and `make prod-transform` ([ADR 0023](docs/adr/0023-prod-release.md)).
+- Dev is refreshed only while Airflow runs on the laptop, so its data can be out of date. No
+  bronze, silver or gold job ran from 2026-11-14 to 2026-12-28.
+- Prod has no schedule. Its deployed version, `v1.0.2`, is older than `main`. Its data was loaded
+  once, on 2026-11-11, by `v1.0.1`, with a 7-day window through `make prod-ingest` and
+  `make prod-transform`. `mart_weather_vs_generation` should be empty there, because that window has
+  no weather ([ADR 0023](docs/adr/0023-prod-release.md#amendments)).
 - Failed Databricks jobs send an email on dev and prod; no failure has triggered it yet, so its
   delivery is not verified. Failed Airflow tasks (dev only, because Airflow runs dev) send an ntfy
   push if `ENERGY_LAKEHOUSE_NTFY_TOPIC` is set in `.env`; delivery was verified with a test message
@@ -269,7 +277,7 @@ PSE day, in case ingestion missed one
   test failed in 13 completed runs on dev up to 2026-12-29. To revisit when the dashboard gets
   other viewers or a test other than the date gap test fails
   ([ADR 0015](docs/adr/0015-dbt-on-databricks.md#amendments)).
-- Next: run Airflow outside the laptop so prod can be scheduled daily.
+- Possible next step: run Airflow outside the laptop so prod can be scheduled daily.
 
 ## Data sources and terms
 
@@ -280,8 +288,9 @@ The code is under the [MIT License](LICENSE); the data are not.
   provided the source and the date of acquisition are given and processed information is marked
   as processed ([PSE, ponowne wykorzystanie informacji sektora publicznego](https://www.pse.pl/bip/ponowne-wykorzystanie-informacji-publicznej),
   checked 2026-11-11). Source: information obtained from PSE S.A. through the reports API of
-  www.pse.pl, business dates from 2024-06-14, fetched since November 2026, most recently on
-  2026-12-29; it has been processed in full or in part.
+  www.pse.pl, business dates from 2024-06-14, fetched since November 2026; the results and the
+  screenshot in this README use data fetched no later than 2026-12-30. It has been processed in
+  full or in part.
 - **IMGW-PIB**: synoptic data from the public API and archive. Required attribution
   ([Regulamin udostępniania danych IMGW-PIB](https://danepubliczne.imgw.pl/regulations), § 5
   ust. 3), with the addition for processed data (§ 5 ust. 4): "Źródłem pochodzenia danych jest
@@ -315,3 +324,6 @@ infra/        Terraform for Databricks, bootstrap script for the state storage
 tests/        pytest unit tests and real API fixtures
 docs/         standards.md, yearly IMGW instructions and architecture decision records (adr/)
 ```
+
+Issue and pull request numbers in the ADRs, code comments and commit titles, such as #51 or
+(PR 134), refer to the earlier, private repository where the project was developed.

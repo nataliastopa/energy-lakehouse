@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-12-30)
 
 ## Date
 
@@ -87,3 +87,24 @@ Smoke test on dev, 2026-11-06 (a throwaway bundle outside the repository, destro
   `127.0.0.1` and `localhost`. This is checked in the pull request that adds PySpark.
 - The server runs JDK 21 (F3) while local runs use JDK 17; only JVM behaviour outside the
   DataFrame API could differ, and project code uses none.
+
+## Amendments
+
+### 2026-12-30: bronze and silver rerun on dev
+
+A one-time check that the same raw files, loaded again, change nothing.
+
+- M1. After the scheduled `transform` of 2026-12-30, the six bronze and silver steps were run once
+  with the code of ADR 0025, and the versions of the eight bronze and silver tables they write were
+  noted. Then the same six steps were repeated with the same run time, `2026-12-30T15:30:00Z`, and
+  so the same date ranges. `dev_bronze.imgw_synop` is not compared: nothing writes to it since
+  ADR 0024.
+- M2. Result, all columns of all rows of the eight tables compared in both directions: 0 rows gone,
+  0 rows added. The table history shows 22 MERGEs, 15 for `imgw_synop_archive` and one for each of
+  the other seven tables, each with 0 rows inserted, updated and deleted. All of them belong to the
+  six repeated runs, and there was no other operation on the tables in that time.
+- M3. Not covered: the ingest, which writes a new raw directory for PSE on every run; gold, which is
+  rebuilt every time; and later changes of the code.
+- M4. `delta-spark` 4.4.1 works with PySpark 4.2.0 in a local trial, so a local MERGE test is
+  possible. It stays out because of the extra dependency and about 85 MB of Java libraries. Revisit
+  when the MERGE code changes.
