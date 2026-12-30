@@ -36,7 +36,7 @@ from energy_lakehouse.spark.silver.weather import (
 logger = logging.getLogger(__name__)
 
 _INCOMING = "incoming"
-# The bundle job and the transform trigger predate --report and must keep loading rce-pln.
+# Same default as the report parameter in resources/silver.yml, which always passes --report.
 DEFAULT_REPORT = "rce-pln"
 
 

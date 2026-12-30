@@ -72,8 +72,8 @@ resource "databricks_service_principal" "transform" {
 
   display_name = "energy-lakehouse-${each.key}-transform"
   # workspace-consume was enough for the Files API (ADR 0007, F33), but a job run as this
-  # principal failed with "does not have access to Databricks Workspace" (run <id>,
-  # 2026-11-06). Workspace access "grants access to core workspace features such as notebooks,
+  # principal failed with "does not have access to Databricks Workspace" (2026-11-06).
+  # Workspace access "grants access to core workspace features such as notebooks,
   # jobs, models, and pipelines" (https://docs.databricks.com/aws/en/security/auth/entitlements);
   # the provider cannot combine it with workspace_consume (provider v1.141.0,
   # docs/resources/service_principal.md). Data access still comes only from the Unity Catalog
