@@ -69,7 +69,6 @@ def test_build_table_names() -> None:
 
 
 def test_parse_args_defaults_to_rce_pln() -> None:
-    # The bundle job and the transform trigger predate --report and must keep loading rce-pln.
     assert parse_args(VALID).report == "rce-pln"
 
 
