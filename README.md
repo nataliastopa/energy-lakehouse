@@ -4,18 +4,24 @@
 
 When is electricity cheapest in Poland, and how much does a household save by running its
 dishwasher, washing machine and tumble dryer then instead of in the evening? This project answers
-that with an end-to-end batch lakehouse on real public data: daily PSE market prices and IMGW
-weather data are ingested by Airflow, stored unchanged in Databricks, refined with PySpark and dbt,
+that with an end-to-end batch lakehouse on real public data: daily market prices from PSE (the
+Polish transmission system operator) and weather data from IMGW (the Polish meteorological
+institute) are ingested by Airflow, stored unchanged in Databricks, refined with PySpark and dbt,
 and shown on a Databricks dashboard.
+
+**Status (2026-12-30):** finished portfolio project. Airflow is switched off by 2027-02-03, dev is
+not refreshed after that, and no further prod run is planned
+([ADR 0007](docs/adr/0007-airflow-runtime.md#amendments)).
 
 At a glance:
 
 - Data sources: PSE prices and generation; IMGW weather from the monthly archive.
 - Pipeline: Airflow -> Unity Catalog raw -> PySpark bronze/silver -> dbt gold -> AI/BI dashboard.
-- Dev and prod with separate service principals; prod released from annotated tags (see Releases).
+- Dev and prod with separate service principals; prod was released from annotated tags (see
+  Releases) and loaded once, with a 7-day window. All results below are from dev.
 - Quality: 953 tests, CI on every pull request and push to main, 25 ADRs.
-- Result: shifting a dishwasher, washing machine or dryer to the cheapest window saved on average
-  about 0.23-0.45 PLN per cycle over about 2.4 years of data.
+- Result: shifting a dishwasher, washing machine or dryer to the cheapest window would have
+  saved on average about 0.23-0.45 PLN per cycle over about 2.4 years of data.
 
 ## Result
 
@@ -31,18 +37,23 @@ checked 2026-12-30) of dev data, from `mart_shift_savings`
 
 Values are rounded to 2 decimals; the exact values are in ADR 0016, amendment A3.
 
-Assumptions: the RCE price (plus excise and VAT) stands in for a dynamic tariff, the default start
-times (dishwasher 19:00, washing machine 17:00, tumble dryer 18:00) are synthetic, and each appliance draws constant power over its cycle
-(energy per cycle from the EU EPREL database). Seller margin and distribution fees are left out, so
+Of the 2,640 cheapest windows on these 880 dates (one per appliance and date), 66% start between
+09:00 and 12:59 local time and 29% between 00:00 and 02:59 (`mart_cheapest_windows`, checked
+2026-12-30). The 90 autumn and winter days on the dashboard below differ: about half of their
+windows start between 00:00 and 02:59.
+
+Assumptions: the RCE price (the market energy price published by PSE, plus excise and VAT) stands in
+for a dynamic tariff, the default start times (dishwasher 19:00, washing machine 17:00, tumble dryer
+18:00) are synthetic, and each appliance draws constant power over its cycle (energy per cycle from
+the EU EPREL database). Seller margin and distribution fees are left out, so
 these figures are the energy component only, not a bill.
 
 The daily average price falls as the share of PV and wind in demand rises: the correlation is
--0.586 over 878 business dates of dev data (2024-06-14 to 2026-11-08, checked 2026-12-30), from
-`mart_price_vs_renewables`
-([ADR 0019](docs/adr/0019-gold-price-vs-renewables.md), amendment A2). Over the 929
-dates up to 2026-12-29 it is weaker, -0.539.
+-0.539 over 929 business dates of dev data (2024-06-14 to 2026-12-29, checked 2026-12-30), from
+`mart_price_vs_renewables`. Over the first 878 dates, up to 2026-11-08, it is -0.586
+([ADR 0019](docs/adr/0019-gold-price-vs-renewables.md), amendment A2).
 
-IMGW weather explains wind generation: daily mean wind speed across IMGW synoptic stations
+IMGW weather tracks wind generation: daily mean wind speed across IMGW synoptic stations
 correlates 0.859 with daily mean wind generation over 334 days of dev data (2026-01-01 to
 2026-11-30, checked 2026-12-29) with weather for every hour, from at least 40 stations on average,
 from `mart_weather_vs_generation`
@@ -119,9 +130,10 @@ flowchart LR
   ([ADR 0010](docs/adr/0010-spark-runtime-and-local-tests.md#amendments),
   [ADR 0012](docs/adr/0012-bronze-design.md),
   [ADR 0014](docs/adr/0014-silver-energy-price.md)).
-- **UTC everywhere, 23- and 25-hour days handled.** Only `dtime_utc` is parsed; local time exists
-  only in `_local` display columns. Silver checks each day against the length of its Warsaw day and
-  quarantines incomplete days; the first full silver load had three 100-period and two
+- **UTC everywhere, 23- and 25-hour days handled.** PSE period times come only from
+  `dtime_utc`, never from the local time fields; local time exists only in `_local` display
+  columns. Silver checks each day against the length of its Warsaw day and quarantines incomplete
+  days; the first full silver load had three 100-period and two
   92-period days and 0 quarantined
   ([ADR 0014](docs/adr/0014-silver-energy-price.md),
   [ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
@@ -208,6 +220,9 @@ make airflow-up                       # local Airflow; all DAGs start paused
 The value for `databricks_account_id` is `account_id` in the output of
 `databricks auth describe -p energy-lakehouse`.
 
+On a new deployment, `silver_weather` fails and gold does not run until the first IMGW monthly file
+is stored. In January and early February none may be available yet.
+
 `make airflow-build` rebuilds the image after a change in `src/`, `make airflow-test` runs the DAG
 tests, and `make airflow-backfill-pse FROM=YYYY-MM-DD TO=YYYY-MM-DD` backfills PSE history
 ([ADR 0009](docs/adr/0009-pse-backfill.md)). Dashboard changes follow
@@ -226,8 +241,10 @@ ntfy push. The log says what is wrong and where (rows count from 0), and what to
 - **IMGW archive:** the other months are still stored and `transform` keeps using the last good
   version. The daily run retries the file until IMGW corrects it, up to the end of January of the
   next year. A month whose file was never accepted has no weather.
-- **Late corrections:** scheduled silver runs start at the first day of the previous month for PSE,
-  and at the first month the archive ingest requests for weather. Older data, once fetched, also
+- **Late corrections:** each PSE date is fetched once. A later PSE correction needs
+  `make airflow-ingest-pse` with a `RUN_TIME` one day before that date for prices, or one day after
+  it for generation. Scheduled silver runs start at the first day of the previous month for PSE, and
+  at the first month the archive ingest requests for weather. Older data, once fetched, also
   needs `python -m energy_lakehouse.transform manual`, and prod always needs
   `make prod-transform` ([ADR 0013](docs/adr/0013-transform-trigger.md),
   [ADR 0025](docs/adr/0025-late-imgw-archive-corrections.md)).
@@ -253,10 +270,12 @@ PSE day, in case ingestion missed one
   the newest weather is about 5 to 6 weeks old, and the wind chart ends earlier than the others.
   Hourly readings from the IMGW API were collected on dev only from 2026-11-04 to 2026-12-29, with
   gaps, and then stopped ([ADR 0024](docs/adr/0024-stop-imgw-current-hour.md)).
-- RCE is a stand-in: real dynamic tariffs follow TGE day-ahead prices, and costs leave out seller
-  margin and distribution fees ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
+- RCE is a stand-in: real dynamic tariffs follow the day-ahead prices of TGE (the Polish Power
+  Exchange), and costs leave out seller margin and distribution fees
+  ([ADR 0016](docs/adr/0016-gold-household-cost-and-windows.md)).
 - Dev is refreshed only while Airflow runs on the laptop, so its data can be out of date. No
-  bronze, silver or gold job ran from 2026-11-14 to 2026-12-28.
+  bronze, silver or gold job ran while Airflow was off, from 2026-11-14 until its restart on
+  2026-12-28.
 - Prod has no schedule. Its deployed version, `v1.0.2`, is older than `main`. Its data was loaded
   once, on 2026-11-11, by `v1.0.1`, with a 7-day window through `make prod-ingest` and
   `make prod-transform`. `mart_weather_vs_generation` should be empty there, because that window has
@@ -277,7 +296,7 @@ PSE day, in case ingestion missed one
   test failed in 13 completed runs on dev up to 2026-12-29. To revisit when the dashboard gets
   other viewers or a test other than the date gap test fails
   ([ADR 0015](docs/adr/0015-dbt-on-databricks.md#amendments)).
-- Possible next step: run Airflow outside the laptop so prod can be scheduled daily.
+- If the project is resumed: run Airflow outside the laptop so prod can be scheduled daily.
 
 ## Data sources and terms
 

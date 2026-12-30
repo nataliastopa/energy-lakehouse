@@ -36,8 +36,8 @@ was checked on 2026-11-11.
   task ids and `try_number`. `finalize()` runs `on_failure_callback` when the task ends `FAILED`,
   in the task process, and catches `Exception` from a callback, logging "Failed to run task
   callback".
-- F6. `on_failure_callback` fires once a task has failed for good, after its last retry (ADR
-  0007); `transform` tasks have 3 retries (`DEFAULT_ARGS`), and each attempt starts a new
+- F6. `on_failure_callback` fires once a task has failed for good, after its last retry (F5);
+  `transform` tasks have 3 retries (`DEFAULT_ARGS`), and each attempt starts a new
   Databricks run (ADR 0013).
 - F7. `databricks bundle validate -t dev -o json` (CLI v1.23.0, profile `energy-lakehouse`)
   resolves `email_notifications.on_failure` of all three jobs to the deploying user's email
